@@ -703,12 +703,8 @@ def play(path):
         )
         return
 
-    # Populate Kodi's music queue as well as resolving the first concrete file.
-    # IPTV Simple needs a real media path; resolving the XSP itself is not valid.
-    queue = xbmc.PlayList(xbmc.PLAYLIST_MUSIC)
-    queue.clear()
-    for track in tracks:
-        queue.add(track["file"], track_list_item(track))
+    # IPTV Simple resolves one concrete file at a time. The background service
+    # advances this ordered session when each track ends naturally.
     write_text(
         ACTIVE_STATION_PATH,
         json.dumps(

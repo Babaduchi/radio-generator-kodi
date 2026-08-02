@@ -40,19 +40,39 @@ def playing_song(active_files):
     players = json_rpc("Player.GetActivePlayers").get("result", [])
     audio = next((player for player in players if player.get("type") == "audio"), None)
     if not audio:
-        return ""
+        return "", ""
     item = json_rpc(
         "Player.GetItem",
         {"playerid": audio["playerid"], "properties": ["title", "artist", "file"]},
     ).get("result", {}).get("item", {})
-    if item.get("file") not in active_files:
-        return ""
+    playing_file = item.get("file") or ""
+    if playing_file not in active_files:
+        return "", ""
     title = item.get("title") or item.get("label") or ""
     artists = item.get("artist") or []
     if isinstance(artists, str):
         artists = [artists]
     artist = ", ".join(value for value in artists if value)
-    return "{} — {}".format(artist, title) if artist and title else title
+    song = "{} — {}".format(artist, title) if artist and title else title
+    return song, playing_file
+
+
+class RadioPlayer(xbmc.Player):
+    def __init__(self):
+        super().__init__()
+        self.last_file = ""
+        self.next_file = ""
+
+    def onPlayBackEnded(self):
+        active = read_json(ACTIVE_STATION_PATH)
+        files = active.get("files") or []
+        if self.last_file not in files or not files:
+            return
+        index = files.index(self.last_file)
+        self.next_file = files[(index + 1) % len(files)]
+
+    def onPlayBackStopped(self):
+        self.next_file = ""
 
 
 def update_epg(channel_id, station_name, programme_title):
@@ -92,11 +112,18 @@ def update_epg(channel_id, station_name, programme_title):
 
 def run():
     monitor = xbmc.Monitor()
+    player = RadioPlayer()
     while not monitor.abortRequested():
         active = read_json(ACTIVE_STATION_PATH)
-        song = playing_song(set(active.get("files") or []))
+        song, playing_file = playing_song(set(active.get("files") or []))
+        if playing_file:
+            player.last_file = playing_file
         if active.get("channel"):
             update_epg(active["channel"], active.get("station") or "Radio", song)
+        if player.next_file and not player.isPlaying():
+            next_file = player.next_file
+            player.next_file = ""
+            player.play(next_file)
         if monitor.waitForAbort(2):
             break
 

@@ -24,10 +24,12 @@ MUSIC_PLAYLIST_DIR = "special://profile/playlists/music/"
 PROFILE_DIR = xbmcvfs.translatePath(ADDON.getAddonInfo("profile"))
 GENERATED_DIR = os.path.join(PROFILE_DIR, "stations")
 M3U_PATH = os.path.join(PROFILE_DIR, "smart-playlist-radio.m3u")
+EPG_PATH = os.path.join(PROFILE_DIR, "smart-playlist-radio.xml")
 STATIONS_PATH = os.path.join(PROFILE_DIR, "established-stations.json")
 STATION_ICONS_PATH = os.path.join(PROFILE_DIR, "station-icons.json")
 STATION_ICONS_DIR = os.path.join(PROFILE_DIR, "station-icons")
 STATION_NAMES_PATH = os.path.join(PROFILE_DIR, "station-names.json")
+STATION_GROUPS_PATH = os.path.join(PROFILE_DIR, "station-groups.json")
 IPTV_SIMPLE_ID = "pvr.iptvsimple"
 IPTV_PROFILE_DIR = "special://profile/addon_data/pvr.iptvsimple/"
 IPTV_INSTANCE_NAME = "Radio Generator"
@@ -159,6 +161,30 @@ def station_name(station):
     return load_station_names().get(station["path"], station["name"])
 
 
+def load_station_groups():
+    if not xbmcvfs.exists(STATION_GROUPS_PATH):
+        return {}
+    try:
+        data = json.loads(read_text(STATION_GROUPS_PATH))
+        return {
+            path: [group.strip() for group in groups if isinstance(group, str) and group.strip()]
+            for path, groups in data.items()
+            if isinstance(path, str) and isinstance(groups, list)
+        }
+    except (ValueError, TypeError, AttributeError) as exc:
+        log("Could not read station groups: {}".format(exc), xbmc.LOGWARNING)
+        return {}
+
+
+def save_station_groups(groups):
+    xbmcvfs.mkdirs(PROFILE_DIR)
+    write_text(STATION_GROUPS_PATH, json.dumps(groups, indent=2, sort_keys=True))
+
+
+def station_groups(path):
+    return load_station_groups().get(path, ["Smart Playlists"])
+
+
 def established_stations():
     by_path = {station["path"]: station for station in stations()}
     return [by_path[path] for path in load_established_paths() if path in by_path]
@@ -187,12 +213,11 @@ def shuffled_copy(station):
 def add_station_item(station, removable=False):
     name = station_name(station)
     item = xbmcgui.ListItem(label=name)
-    item.setProperty("IsPlayable", "true")
     item.setInfo("music", {"title": name, "genre": "Radio Generator"})
     icon = station_icon(station["path"])
     if icon:
         item.setArt({"icon": icon, "thumb": icon})
-    url = plugin_url(action="play", playlist=station["path"])
+    url = plugin_url(action="channel_settings", playlist=station["path"])
     if removable:
         item.addContextMenuItems(
             [
@@ -227,8 +252,9 @@ def index():
     setup = xbmcgui.ListItem(label="[Automatically Configure IPTV Simple]")
     setup.setArt({"icon": "DefaultAddonPVRClient.png"})
     xbmcplugin.addDirectoryItem(HANDLE, plugin_url(action="configure_iptv"), setup, False)
-    help_item = xbmcgui.ListItem(label="[Radio setup instructions]")
-    xbmcplugin.addDirectoryItem(HANDLE, plugin_url(action="help"), help_item, False)
+    refresh = xbmcgui.ListItem(label="Force IPTV Simple Client Refresh")
+    refresh.setArt({"icon": "DefaultAddonPVRClient.png"})
+    xbmcplugin.addDirectoryItem(HANDLE, plugin_url(action="force_refresh"), refresh, False)
     xbmcplugin.setContent(HANDLE, "songs")
     xbmcplugin.endOfDirectory(HANDLE)
 
@@ -293,6 +319,9 @@ def delete_station(path):
     names = load_station_names()
     names.pop(path, None)
     save_station_names(names)
+    groups = load_station_groups()
+    groups.pop(path, None)
+    save_station_groups(groups)
     generate_m3u(show_dialog=False)
     xbmcgui.Dialog().notification("Radio Generator", "Deleted: {}".format(name))
     xbmc.executebuiltin("Container.Refresh")
@@ -338,6 +367,65 @@ def set_station_icon(path):
     generate_m3u(show_dialog=False)
     xbmcgui.Dialog().notification("Radio Generator", "Station icon updated")
     xbmc.executebuiltin("Container.Refresh")
+
+
+def configure_station_groups(path):
+    station = find_station(path)
+    if not station:
+        xbmcgui.Dialog().notification("Radio Generator", "Station was not found")
+        return
+    current = "; ".join(station_groups(path))
+    value = xbmcgui.Dialog().input(
+        "Radio groups (separate with semicolons)",
+        current,
+        type=xbmcgui.INPUT_ALPHANUM,
+    )
+    groups = []
+    for group in value.split(";"):
+        cleaned = group.strip()
+        if cleaned and cleaned not in groups:
+            groups.append(cleaned)
+    mappings = load_station_groups()
+    mappings[path] = groups
+    save_station_groups(mappings)
+    generate_m3u(show_dialog=False)
+    xbmcgui.Dialog().notification(
+        "Radio Generator",
+        "Radio groups updated for {}".format(station_name(station)),
+    )
+    xbmc.executebuiltin("Container.Refresh")
+
+
+def channel_settings(path):
+    station = find_station(path)
+    if not station:
+        xbmcgui.Dialog().notification("Radio Generator", "Station was not found")
+        return
+    choice = xbmcgui.Dialog().select(
+        station_name(station),
+        [
+            "Play station",
+            "Edit station",
+            "Configure radio channel groups",
+            "Set station icon",
+            "Clear station icon",
+            "Delete station",
+        ],
+    )
+    if choice == 0:
+        xbmc.executebuiltin(
+            "PlayMedia({})".format(plugin_url(action="play", playlist=path))
+        )
+    elif choice == 1:
+        edit_station(path)
+    elif choice == 2:
+        configure_station_groups(path)
+    elif choice == 3:
+        set_station_icon(path)
+    elif choice == 4:
+        clear_station_icon(path)
+    elif choice == 5:
+        delete_station(path)
 
 
 def clear_station_icon(path):
@@ -418,6 +506,11 @@ def edit_station(path):
         icons[new_path] = new_icon
     save_station_icons(icons)
 
+    groups = load_station_groups()
+    old_groups = groups.pop(path, ["Smart Playlists"])
+    groups[new_path] = old_groups
+    save_station_groups(groups)
+
     generate_m3u(show_dialog=False)
     xbmcgui.Dialog().notification("Radio Generator", "Station updated: {}".format(new_name))
     xbmc.executebuiltin("Container.Refresh")
@@ -472,6 +565,9 @@ def iptv_instance_xml():
         ("m3uRefreshIntervalMins", "5"),
         ("startNum", "1"),
         ("numberByOrder", "false"),
+        ("epgPathType", "0"),
+        ("epgPath", "special://profile/addon_data/{}/smart-playlist-radio.xml".format(ADDON_ID)),
+        ("epgCache", "false"),
     ]
     for setting_id, value in values:
         node = ET.SubElement(root, "setting", {"id": setting_id})
@@ -522,6 +618,33 @@ def configure_iptv_simple():
     xbmcgui.Dialog().ok(
         "Radio Generator",
         "IPTV Simple is configured. Kodi may take a moment to reload the Radio channels. If they do not appear, restart Kodi once.",
+    )
+
+
+def force_iptv_refresh():
+    generate_m3u(show_dialog=False)
+    if not iptv_simple_installed():
+        xbmcgui.Dialog().ok(
+            "Radio Generator",
+            "IPTV Simple Client is not installed. Run Automatically Configure IPTV Simple first.",
+        )
+        return
+    target = radio_generator_instance()
+    if not target:
+        xbmcgui.Dialog().ok(
+            "Radio Generator",
+            "The dedicated Radio Generator IPTV Simple configuration was not found. Run Automatically Configure IPTV Simple first.",
+        )
+        return
+    set_iptv_enabled(False)
+    xbmc.sleep(750)
+    # Reapply the current instance schema so upgrades can add settings such as
+    # the generated XMLTV EPG path before the client starts again.
+    write_text(target, iptv_instance_xml())
+    set_iptv_enabled(True)
+    xbmcgui.Dialog().notification(
+        "Radio Generator",
+        "IPTV Simple Client refreshed",
     )
 
 
@@ -595,6 +718,32 @@ def m3u_escape(value):
     return value.replace('"', "'").replace("\r", " ").replace("\n", " ")
 
 
+def generate_epg(found):
+    root = ET.Element("tv", {"generator-info-name": "Radio Generator"})
+    for station in found:
+        channel_id = "smartplaylist-{}".format(station_id(station["path"]))
+        name = station_name(station)
+        channel = ET.SubElement(root, "channel", {"id": channel_id})
+        ET.SubElement(channel, "display-name").text = name
+        icon = station_icon(station["path"])
+        if icon:
+            ET.SubElement(channel, "icon", {"src": icon})
+        programme = ET.SubElement(
+            root,
+            "programme",
+            {
+                "start": "20000101000000 +0000",
+                "stop": "20991231235959 +0000",
+                "channel": channel_id,
+            },
+        )
+        ET.SubElement(programme, "title", {"lang": "en"}).text = name
+        ET.SubElement(programme, "desc", {"lang": "en"}).text = name
+        ET.SubElement(programme, "category", {"lang": "en"}).text = "Music"
+    xml = ET.tostring(root, encoding="unicode")
+    write_text(EPG_PATH, '<?xml version="1.0" encoding="UTF-8"?>\n' + xml + "\n")
+
+
 def generate_m3u(show_dialog=True):
     found = established_stations()
     xbmcvfs.mkdirs(PROFILE_DIR)
@@ -604,10 +753,12 @@ def generate_m3u(show_dialog=True):
         sid = station_id(station["path"])
         icon = station_icon(station["path"])
         logo_attribute = ' tvg-logo="{}"'.format(m3u_escape(icon)) if icon else ""
+        groups = ";".join(station_groups(station["path"]))
+        group_attribute = ' group-title="{}"'.format(m3u_escape(groups)) if groups else ""
         lines.append(
             '#EXTINF:-1 tvg-id="smartplaylist-{}" tvg-name="{}" '
-            'tvg-chno="{}" group-title="Smart Playlists" radio="true" realtime="false"{},{}'.format(
-                sid, name, number, logo_attribute, name
+            'tvg-chno="{}" radio="true" realtime="false"{}{},{}'.format(
+                sid, name, number, group_attribute, logo_attribute, name
             )
         )
         lines.append(
@@ -616,6 +767,7 @@ def generate_m3u(show_dialog=True):
             )
         )
     write_text(M3U_PATH, "\n".join(lines) + "\n")
+    generate_epg(found)
     if show_dialog:
         xbmcgui.Dialog().ok(
             "Radio Generator",
@@ -624,24 +776,6 @@ def generate_m3u(show_dialog=True):
             ),
         )
     return len(found)
-
-
-def show_help():
-    if not xbmcvfs.exists(M3U_PATH):
-        generate_m3u(show_dialog=False)
-    xbmcgui.Dialog().textviewer(
-        "Radio Generator setup",
-        "Automatic setup: choose 'Automatically Configure IPTV Simple' on the Radio Generator home screen.\n\n"
-        "Manual setup:\n\n1. Install and enable PVR IPTV Simple Client.\n\n"
-        "2. In its General settings, choose Local path and set M3U playlist path to:\n\n"
-        "{}\n\n"
-        "3. Disable M3U caching, or clear PVR data after refreshing stations.\n\n"
-        "4. Restart IPTV Simple or Kodi. The smart playlists appear under TV > Radio, "
-        "in the Smart Playlists group.\n\n"
-        "Use 'Select Smart Playlist to Convert to Radio' to establish stations. "
-        "Use the context menu in 'Established Radio Channels' to remove one. "
-        "The original XSP files are never deleted or edited.".format(M3U_PATH),
-    )
 
 
 def dispatch():
@@ -660,6 +794,10 @@ def dispatch():
         delete_station(params.get("playlist", [""])[0])
     elif action == "edit":
         edit_station(params.get("playlist", [""])[0])
+    elif action == "channel_settings":
+        channel_settings(params.get("playlist", [""])[0])
+    elif action == "configure_groups":
+        configure_station_groups(params.get("playlist", [""])[0])
     elif action == "set_icon":
         set_station_icon(params.get("playlist", [""])[0])
     elif action == "clear_icon":
@@ -667,12 +805,12 @@ def dispatch():
     elif action == "configure_iptv":
         configure_iptv_simple()
         xbmcplugin.endOfDirectory(HANDLE, succeeded=True)
+    elif action == "force_refresh":
+        force_iptv_refresh()
+        xbmcplugin.endOfDirectory(HANDLE, succeeded=True)
     elif action == "generate":
         generate_m3u()
         xbmcplugin.endOfDirectory(HANDLE, succeeded=True, updateListing=True)
-    elif action == "help":
-        show_help()
-        xbmcplugin.endOfDirectory(HANDLE, succeeded=True)
     else:
         index()
 

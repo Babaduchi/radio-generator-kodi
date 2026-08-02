@@ -40,6 +40,11 @@ When a station is selected, Radio Generator asks Kodi to evaluate the smart
 playlist, shuffles the resulting song files, fills the music queue, and resolves
 the first concrete track for IPTV Simple playback.
 
+To add artwork, open **Established Radio Channels**, open a station's context
+menu, and choose **Set station icon**. Radio Generator stores a managed copy and
+writes it to IPTV Simple as the channel's `tvg-logo`. The same menu can clear or
+replace the artwork without changing the smart playlist.
+
 ## How it works
 
 Only selected, established stations are written to the Radio M3U. The add-on

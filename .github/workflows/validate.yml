@@ -1,0 +1,25 @@
+name: Validate Kodi add-on
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Validate Python and metadata
+        run: |
+          python -m compileall -q plugin.audio.smartplaylist.radio
+          python - <<'PY'
+          import sys
+          sys.path.insert(0, "tests")
+          import test_core
+          for name in sorted(n for n in dir(test_core) if n.startswith("test_")):
+              getattr(test_core, name)()
+              print("PASS", name)
+          PY

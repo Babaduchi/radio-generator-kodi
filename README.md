@@ -1,0 +1,51 @@
+# Radio Generator for Kodi
+
+Source repository: https://github.com/Babaduchi/radio-generator-kodi
+
+Radio Generator lets the user choose which music smart playlists (`.xsp`)
+become shuffled stations. Stations are available directly under Music add-ons and can also be
+imported into Kodi's **Radio** screen through **PVR IPTV Simple Client**.
+
+## Requirements
+
+- Kodi 19 or newer (Python 3)
+- A scanned Kodi music library
+- One or more smart playlists in `special://profile/playlists/music/`
+- PVR IPTV Simple Client, only if Radio-section integration is wanted
+
+## Install
+
+Install `plugin.audio.smartplaylist.radio.zip` with **Settings > Add-ons >
+Install from zip file**.
+
+Open **Music > Music add-ons > Radio Generator**. Use **Select Smart
+Playlist to Convert to Radio** to add stations. **Established Radio Channels**
+contains the current stations and provides a context-menu removal command.
+
+For Radio-section integration, select **Automatically Configure IPTV Simple**.
+Radio Generator installs/enables IPTV Simple when available, creates a dedicated
+instance, and reloads the client. Existing IPTV Simple instances are preserved.
+
+Manual fallback:
+
+1. Install and enable **PVR IPTV Simple Client**.
+2. Configure its M3U source as **Local path**.
+3. Enter the generated M3U path shown by Radio Generator.
+4. Turn off M3U caching while developing stations.
+5. Restart IPTV Simple or clear Kodi's PVR data.
+
+The channels will appear in **TV > Radio**, in the **Smart Playlists** group.
+
+## How it works
+
+Only selected, established stations are written to the Radio M3U. The add-on
+never edits the user's XSP files. At playback it makes a private
+copy in the add-on profile and sets its ordering to `random`. The generated M3U
+uses Kodi `plugin://` URLs and marks every entry with `radio="true"`.
+
+## Current limitation
+
+PVR IPTV Simple's handling of plugin URLs can differ by Kodi/platform build.
+The Music-add-on station list is the reliable fallback. This add-on is intended
+for local Kodi-library smart playlists; it does not unlock protected streaming
+services such as Apple Music.

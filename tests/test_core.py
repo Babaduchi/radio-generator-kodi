@@ -1,0 +1,45 @@
+"""Dependency-free checks for the on-disk add-on package."""
+from pathlib import Path
+import ast
+import xml.etree.ElementTree as ET
+
+
+ROOT = Path(__file__).resolve().parents[1]
+ADDON = ROOT / "plugin.audio.smartplaylist.radio"
+
+
+def test_addon_manifest_is_valid():
+    root = ET.parse(ADDON / "addon.xml").getroot()
+    assert root.attrib["id"] == "plugin.audio.smartplaylist.radio"
+    assert root.attrib["version"] == "0.4.1"
+    assert root.attrib["name"] == "Radio Generator"
+    extensions = [node.attrib["point"] for node in root.findall("extension")]
+    assert "xbmc.python.pluginsource" in extensions
+
+
+def test_main_is_valid_python():
+    ast.parse((ADDON / "main.py").read_text(encoding="utf-8"))
+
+
+def test_manifest_entrypoint_exists():
+    root = ET.parse(ADDON / "addon.xml").getroot()
+    plugin = next(node for node in root.findall("extension") if node.attrib["point"] == "xbmc.python.pluginsource")
+    assert (ADDON / plugin.attrib["library"]).is_file()
+    metadata = next(node for node in root.findall("extension") if node.attrib["point"] == "xbmc.addon.metadata")
+    assert (ADDON / metadata.findtext("assets/icon")).is_file()
+
+
+def test_two_section_routes_exist():
+    source = (ADDON / "main.py").read_text(encoding="utf-8")
+    assert 'label="Established Radio Channels"' in source
+    assert 'label="Select Smart Playlist to Convert to Radio"' in source
+    assert 'action="established"' in source
+    assert 'action="select"' in source
+
+
+def test_iptv_simple_autoconfiguration_exists():
+    source = (ADDON / "main.py").read_text(encoding="utf-8")
+    assert 'label="[Automatically Configure IPTV Simple]"' in source
+    assert 'action="configure_iptv"' in source
+    assert '"m3uPathType", "0"' in source
+    assert '"kodi_addon_instance_name", IPTV_INSTANCE_NAME' in source

@@ -65,6 +65,8 @@ The same service advances to the next shuffled smart-playlist track after each
 song ends, while an explicit Stop action ends the station normally.
 PVR plugin streams that Kodi reports as stopped at their natural end are
 distinguished from an explicit Stop using the track's elapsed and total time.
+If Kodi's screensaver is active during an automatic track transition, Radio
+Generator restores it as soon as the next song begins.
 Playback stays on the Radio channel list instead of switching to Kodi's
 fullscreen Now Playing visualisation.
 

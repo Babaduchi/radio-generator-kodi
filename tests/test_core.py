@@ -11,7 +11,7 @@ ADDON = ROOT / "plugin.audio.smartplaylist.radio"
 def test_addon_manifest_is_valid():
     root = ET.parse(ADDON / "addon.xml").getroot()
     assert root.attrib["id"] == "plugin.audio.smartplaylist.radio"
-    assert root.attrib["version"] == "0.7.0"
+    assert root.attrib["version"] == "0.8.0"
     assert root.attrib["name"] == "Radio Generator"
     extensions = [node.attrib["point"] for node in root.findall("extension")]
     assert "xbmc.python.pluginsource" in extensions
@@ -73,3 +73,18 @@ def test_established_stations_can_be_edited_and_deleted():
     assert '"Radio channel name"' in source
     assert '"Station artwork"' in source
     assert "STATION_NAMES_PATH" in source
+
+
+def test_channel_settings_groups_refresh_and_epg():
+    source = (ADDON / "main.py").read_text(encoding="utf-8")
+    assert 'action="channel_settings"' in source
+    assert '"Configure radio channel groups"' in source
+    assert '"Force IPTV Simple Client Refresh"' in source
+    assert 'action == "force_refresh"' in source
+    assert "STATION_GROUPS_PATH" in source
+    assert '"epgPathType", "0"' in source
+    assert '"epgPath"' in source
+    assert 'def generate_epg(' in source
+    assert '"start": "20000101000000 +0000"' in source
+    assert '"stop": "20991231235959 +0000"' in source
+    assert "Radio setup instructions" not in source

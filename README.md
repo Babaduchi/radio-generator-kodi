@@ -50,6 +50,13 @@ their context menu. Editing can switch the smart-playlist source, override the
 Radio channel name, and keep, replace, or clear the artwork. Deleting removes
 only the generated station; it never deletes the source `.xsp` smart playlist.
 
+Selecting an established station opens its channel settings window with play,
+edit, channel-group, artwork, and delete actions. Channel groups accept one or
+more semicolon-separated names and are exported through the M3U. Radio Generator
+also creates an XMLTV EPG containing one continuous programme per station, named
+after the channel. Use **Force IPTV Simple Client Refresh** to rebuild the M3U
+and EPG and restart IPTV Simple immediately.
+
 ## How it works
 
 Only selected, established stations are written to the Radio M3U. The add-on

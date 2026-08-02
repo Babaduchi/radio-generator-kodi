@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <addon id="plugin.audio.smartplaylist.radio"
        name="Radio Generator"
-       version="0.7.0"
+       version="0.8.0"
        provider-name="Babaduchi">
   <requires>
     <import addon="xbmc.python" version="3.0.0" />

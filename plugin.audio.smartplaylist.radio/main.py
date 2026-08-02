@@ -31,6 +31,7 @@ STATION_ICONS_PATH = os.path.join(PROFILE_DIR, "station-icons.json")
 STATION_ICONS_DIR = os.path.join(PROFILE_DIR, "station-icons")
 STATION_NAMES_PATH = os.path.join(PROFILE_DIR, "station-names.json")
 STATION_GROUPS_PATH = os.path.join(PROFILE_DIR, "station-groups.json")
+ACTIVE_STATION_PATH = os.path.join(PROFILE_DIR, "active-station.json")
 IPTV_SIMPLE_ID = "pvr.iptvsimple"
 IPTV_PROFILE_DIR = "special://profile/addon_data/pvr.iptvsimple/"
 IPTV_INSTANCE_NAME = "Radio Generator"
@@ -563,7 +564,7 @@ def iptv_instance_xml():
         ("m3uPath", "special://profile/addon_data/{}/smart-playlist-radio.m3u".format(ADDON_ID)),
         ("m3uCache", "false"),
         ("m3uRefreshMode", "1"),
-        ("m3uRefreshIntervalMins", "5"),
+        ("m3uRefreshIntervalMins", "1"),
         ("startNum", "1"),
         ("numberByOrder", "false"),
         ("epgPathType", "0"),
@@ -708,6 +709,16 @@ def play(path):
     queue.clear()
     for track in tracks:
         queue.add(track["file"], track_list_item(track))
+    write_text(
+        ACTIVE_STATION_PATH,
+        json.dumps(
+            {
+                "channel": "smartplaylist-{}".format(station_id(path)),
+                "station": station_name(station),
+                "files": [track["file"] for track in tracks],
+            }
+        ),
+    )
     xbmcplugin.setResolvedUrl(HANDLE, True, track_list_item(tracks[0]))
 
 

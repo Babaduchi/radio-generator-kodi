@@ -11,7 +11,7 @@ ADDON = ROOT / "plugin.audio.smartplaylist.radio"
 def test_addon_manifest_is_valid():
     root = ET.parse(ADDON / "addon.xml").getroot()
     assert root.attrib["id"] == "plugin.audio.smartplaylist.radio"
-    assert root.attrib["version"] == "0.6.0"
+    assert root.attrib["version"] == "0.7.0"
     assert root.attrib["name"] == "Radio Generator"
     extensions = [node.attrib["point"] for node in root.findall("extension")]
     assert "xbmc.python.pluginsource" in extensions
@@ -61,3 +61,15 @@ def test_station_icons_are_selectable_and_exported():
     assert "browseSingle(" in source
     assert 'tvg-logo="{}"' in source
     assert 'action == "set_icon"' in source
+
+
+def test_established_stations_can_be_edited_and_deleted():
+    source = (ADDON / "main.py").read_text(encoding="utf-8")
+    assert '"Edit station"' in source
+    assert '"Delete station"' in source
+    assert 'action == "edit"' in source
+    assert 'action in {"delete", "remove"}' in source
+    assert '"Smart playlist source"' in source
+    assert '"Radio channel name"' in source
+    assert '"Station artwork"' in source
+    assert "STATION_NAMES_PATH" in source

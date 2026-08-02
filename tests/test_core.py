@@ -11,7 +11,7 @@ ADDON = ROOT / "plugin.audio.smartplaylist.radio"
 def test_addon_manifest_is_valid():
     root = ET.parse(ADDON / "addon.xml").getroot()
     assert root.attrib["id"] == "plugin.audio.smartplaylist.radio"
-    assert root.attrib["version"] == "0.8.2"
+    assert root.attrib["version"] == "0.9.0"
     assert root.attrib["name"] == "Radio Generator"
     extensions = [node.attrib["point"] for node in root.findall("extension")]
     assert "xbmc.python.pluginsource" in extensions
@@ -19,12 +19,15 @@ def test_addon_manifest_is_valid():
 
 def test_main_is_valid_python():
     ast.parse((ADDON / "main.py").read_text(encoding="utf-8"))
+    ast.parse((ADDON / "service.py").read_text(encoding="utf-8"))
 
 
 def test_manifest_entrypoint_exists():
     root = ET.parse(ADDON / "addon.xml").getroot()
     plugin = next(node for node in root.findall("extension") if node.attrib["point"] == "xbmc.python.pluginsource")
     assert (ADDON / plugin.attrib["library"]).is_file()
+    service = next(node for node in root.findall("extension") if node.attrib["point"] == "xbmc.service")
+    assert (ADDON / service.attrib["library"]).is_file()
     metadata = next(node for node in root.findall("extension") if node.attrib["point"] == "xbmc.addon.metadata")
     assert (ADDON / metadata.findtext("assets/icon")).is_file()
 
@@ -52,6 +55,15 @@ def test_station_playback_resolves_real_tracks():
     assert "setResolvedUrl(HANDLE, True, track_list_item(tracks[0]))" in source
     assert 'setMimeType("audio/x-xsp")' not in source
     assert 'radio="true" realtime="false"' in source
+
+
+def test_now_playing_service_updates_epg():
+    source = (ADDON / "service.py").read_text(encoding="utf-8")
+    assert '"Player.GetActivePlayers"' in source
+    assert '"Player.GetItem"' in source
+    assert '"title", "artist", "file"' in source
+    assert "update_epg(" in source
+    assert "programme_title or station_name" in source
 
 
 def test_station_icons_are_selectable_and_exported():

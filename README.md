@@ -58,6 +58,9 @@ after the channel. The programme uses a rolling, bounded guide window to avoid
 date-duration overflows in Kodi's PVR guide. Use **Force IPTV Simple Client
 Refresh** to rebuild the M3U and EPG. IPTV Simple will pick up the regenerated
 files on its automatic refresh interval without restarting the PVR client.
+While a generated station is playing, a background service updates its XMLTV
+programme title to **Artist — Song** so Kodi can display the current track in
+the Radio channel list. IPTV Simple imports that change on its refresh cycle.
 
 ## How it works
 

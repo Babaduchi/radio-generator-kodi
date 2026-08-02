@@ -36,6 +36,10 @@ Manual fallback:
 
 The channels will appear in **TV > Radio**, in the **Smart Playlists** group.
 
+When a station is selected, Radio Generator asks Kodi to evaluate the smart
+playlist, shuffles the resulting song files, fills the music queue, and resolves
+the first concrete track for IPTV Simple playback.
+
 ## How it works
 
 Only selected, established stations are written to the Radio M3U. The add-on

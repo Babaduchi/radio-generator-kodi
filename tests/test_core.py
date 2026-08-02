@@ -11,7 +11,7 @@ ADDON = ROOT / "plugin.audio.smartplaylist.radio"
 def test_addon_manifest_is_valid():
     root = ET.parse(ADDON / "addon.xml").getroot()
     assert root.attrib["id"] == "plugin.audio.smartplaylist.radio"
-    assert root.attrib["version"] == "0.4.1"
+    assert root.attrib["version"] == "0.5.0"
     assert root.attrib["name"] == "Radio Generator"
     extensions = [node.attrib["point"] for node in root.findall("extension")]
     assert "xbmc.python.pluginsource" in extensions
@@ -43,3 +43,12 @@ def test_iptv_simple_autoconfiguration_exists():
     assert 'action="configure_iptv"' in source
     assert '"m3uPathType", "0"' in source
     assert '"kodi_addon_instance_name", IPTV_INSTANCE_NAME' in source
+
+
+def test_station_playback_resolves_real_tracks():
+    source = (ADDON / "main.py").read_text(encoding="utf-8")
+    assert '"Files.GetDirectory"' in source
+    assert "queue.add(track[\"file\"]" in source
+    assert "setResolvedUrl(HANDLE, True, track_list_item(tracks[0]))" in source
+    assert 'setMimeType("audio/x-xsp")' not in source
+    assert 'radio="true" realtime="false"' in source

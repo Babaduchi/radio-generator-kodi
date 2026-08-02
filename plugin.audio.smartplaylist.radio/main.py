@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import random
 import sys
 import xml.etree.ElementTree as ET
 import json
@@ -145,6 +146,8 @@ def add_station_item(station, removable=False):
 
 
 def index():
+    # Keep the PVR source current after add-on upgrades and playlist changes.
+    generate_m3u(show_dialog=False)
     established = xbmcgui.ListItem(label="Established Radio Channels")
     established.setArt({"icon": "DefaultMusicSongs.png"})
     xbmcplugin.addDirectoryItem(
@@ -324,17 +327,66 @@ def find_station(path):
     return next((item for item in stations() if item["path"] == path), None)
 
 
+def expanded_tracks(station):
+    """Ask Kodi to evaluate the XSP and return concrete playable library files."""
+    target = shuffled_copy(station)
+    response = json_rpc(
+        "Files.GetDirectory",
+        {
+            "directory": target,
+            "media": "music",
+            "properties": ["title", "artist", "album", "duration", "thumbnail"],
+            "limits": {"start": 0, "end": 1000},
+        },
+    )
+    files = response.get("result", {}).get("files", [])
+    tracks = [entry for entry in files if entry.get("file") and entry.get("filetype") == "file"]
+    random.shuffle(tracks)
+    log("Expanded station '{}' to {} playable tracks".format(station["name"], len(tracks)))
+    return tracks
+
+
+def track_list_item(track):
+    item = xbmcgui.ListItem(label=track.get("label") or track.get("title") or "Radio track")
+    item.setPath(track["file"])
+    item.setInfo(
+        "music",
+        {
+            "title": track.get("title") or track.get("label") or "",
+            "artist": track.get("artist") or [],
+            "album": track.get("album") or "",
+            "duration": track.get("duration") or 0,
+        },
+    )
+    thumbnail = track.get("thumbnail")
+    if thumbnail:
+        item.setArt({"thumb": thumbnail})
+    item.setProperty("IsPlayable", "true")
+    return item
+
+
 def play(path):
     station = find_station(path)
     if not station:
         xbmcplugin.setResolvedUrl(HANDLE, False, xbmcgui.ListItem())
         xbmcgui.Dialog().notification("Radio Generator", "Station playlist was not found")
         return
-    target = shuffled_copy(station)
-    item = xbmcgui.ListItem(label=station["name"], path=target)
-    item.setProperty("IsPlayable", "true")
-    item.setMimeType("audio/x-xsp")
-    xbmcplugin.setResolvedUrl(HANDLE, True, item)
+    tracks = expanded_tracks(station)
+    if not tracks:
+        xbmcplugin.setResolvedUrl(HANDLE, False, xbmcgui.ListItem())
+        xbmcgui.Dialog().notification(
+            "Radio Generator",
+            "The smart playlist contains no playable song files",
+        )
+        return
+
+    # Populate Kodi's music queue as well as resolving the first concrete file.
+    # IPTV Simple needs a real media path; resolving the XSP itself is not valid.
+    queue = xbmc.PlayList(xbmc.PLAYLIST_MUSIC)
+    queue.clear()
+    for track in tracks:
+        queue.add(track["file"], track_list_item(track))
+    xbmcplugin.setResolvedUrl(HANDLE, True, track_list_item(tracks[0]))
 
 
 def m3u_escape(value):
@@ -350,7 +402,7 @@ def generate_m3u(show_dialog=True):
         sid = station_id(station["path"])
         lines.append(
             '#EXTINF:-1 tvg-id="smartplaylist-{}" tvg-name="{}" '
-            'tvg-chno="{}" group-title="Smart Playlists" radio="true",{}'.format(
+            'tvg-chno="{}" group-title="Smart Playlists" radio="true" realtime="false",{}'.format(
                 sid, name, number, name
             )
         )

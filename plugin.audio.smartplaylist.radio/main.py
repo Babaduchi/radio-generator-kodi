@@ -222,16 +222,16 @@ def add_station_item(station, removable=False):
     if removable:
         item.addContextMenuItems(
             [
-                ("Edit station", "RunPlugin({})".format(
+                ("Edit Station", "RunPlugin({})".format(
                     plugin_url(action="edit", playlist=station["path"])
                 )),
-                ("Set station icon", "RunPlugin({})".format(
+                ("Set Station Icon", "RunPlugin({})".format(
                     plugin_url(action="set_icon", playlist=station["path"])
                 )),
-                ("Clear station icon", "RunPlugin({})".format(
+                ("Clear Station Icon", "RunPlugin({})".format(
                     plugin_url(action="clear_icon", playlist=station["path"])
                 )),
-                ("Delete station", "RunPlugin({})".format(
+                ("Delete Station", "RunPlugin({})".format(
                     plugin_url(action="delete", playlist=station["path"])
                 )),
             ]
@@ -377,7 +377,7 @@ def configure_station_groups(path):
         return
     current = "; ".join(station_groups(path))
     value = xbmcgui.Dialog().input(
-        "Radio groups (separate with semicolons)",
+        "Radio Groups (Separate With Semicolons)",
         current,
         type=xbmcgui.INPUT_ALPHANUM,
     )
@@ -405,12 +405,12 @@ def channel_settings(path):
     choice = xbmcgui.Dialog().select(
         station_name(station),
         [
-            "Play station",
-            "Edit station",
-            "Configure radio channel groups",
-            "Set station icon",
-            "Clear station icon",
-            "Delete station",
+            "Play Station",
+            "Edit Station",
+            "Configure Radio Channel Groups",
+            "Set Station Icon",
+            "Clear Station Icon",
+            "Delete Station",
         ],
     )
     if choice == 0:
@@ -451,7 +451,7 @@ def edit_station(path):
         0,
     )
     selected_index = xbmcgui.Dialog().select(
-        "Smart playlist source",
+        "Smart Playlist Source",
         [item["name"] for item in available],
         preselect=current_index,
     )
@@ -468,7 +468,7 @@ def edit_station(path):
         return
 
     new_name = xbmcgui.Dialog().input(
-        "Radio channel name",
+        "Radio Channel Name",
         station_name(station),
         type=xbmcgui.INPUT_ALPHANUM,
     ).strip()
@@ -476,8 +476,8 @@ def edit_station(path):
         new_name = new_station["name"]
 
     artwork_action = xbmcgui.Dialog().select(
-        "Station artwork",
-        ["Keep current artwork", "Choose new artwork", "Clear artwork"],
+        "Station Artwork",
+        ["Keep Current Artwork", "Choose New Artwork", "Clear Artwork"],
         preselect=0,
     )
     if artwork_action < 0:
@@ -630,22 +630,18 @@ def force_iptv_refresh():
             "IPTV Simple Client is not installed. Run Automatically Configure IPTV Simple first.",
         )
         return
-    target = radio_generator_instance()
-    if not target:
+    if not radio_generator_instance():
         xbmcgui.Dialog().ok(
             "Radio Generator",
             "The dedicated Radio Generator IPTV Simple configuration was not found. Run Automatically Configure IPTV Simple first.",
         )
         return
-    set_iptv_enabled(False)
-    xbmc.sleep(750)
-    # Reapply the current instance schema so upgrades can add settings such as
-    # the generated XMLTV EPG path before the client starts again.
-    write_text(target, iptv_instance_xml())
-    set_iptv_enabled(True)
-    xbmcgui.Dialog().notification(
+    # Do not disable/re-enable the PVR client here. Restarting it while Kodi is
+    # loading PVR containers can leave both Live TV and Radio spinning. IPTV
+    # Simple's configured repeated refresh will detect these regenerated files.
+    xbmcgui.Dialog().ok(
         "Radio Generator",
-        "IPTV Simple Client refreshed",
+        "Radio files were refreshed. IPTV Simple will reload them automatically within five minutes.",
     )
 
 

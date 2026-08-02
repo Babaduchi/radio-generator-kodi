@@ -56,7 +56,8 @@ more semicolon-separated names and are exported through the M3U. Radio Generator
 also creates an XMLTV EPG containing one continuous programme per station, named
 after the channel. The programme uses a rolling, bounded guide window to avoid
 date-duration overflows in Kodi's PVR guide. Use **Force IPTV Simple Client
-Refresh** to rebuild the M3U and EPG and restart IPTV Simple immediately.
+Refresh** to rebuild the M3U and EPG. IPTV Simple will pick up the regenerated
+files on its automatic refresh interval without restarting the PVR client.
 
 ## How it works
 

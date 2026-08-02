@@ -11,7 +11,7 @@ ADDON = ROOT / "plugin.audio.smartplaylist.radio"
 def test_addon_manifest_is_valid():
     root = ET.parse(ADDON / "addon.xml").getroot()
     assert root.attrib["id"] == "plugin.audio.smartplaylist.radio"
-    assert root.attrib["version"] == "0.9.0"
+    assert root.attrib["version"] == "0.9.1"
     assert root.attrib["name"] == "Radio Generator"
     extensions = [node.attrib["point"] for node in root.findall("extension")]
     assert "xbmc.python.pluginsource" in extensions
@@ -51,7 +51,6 @@ def test_iptv_simple_autoconfiguration_exists():
 def test_station_playback_resolves_real_tracks():
     source = (ADDON / "main.py").read_text(encoding="utf-8")
     assert '"Files.GetDirectory"' in source
-    assert "queue.add(track[\"file\"]" in source
     assert "setResolvedUrl(HANDLE, True, track_list_item(tracks[0]))" in source
     assert 'setMimeType("audio/x-xsp")' not in source
     assert 'radio="true" realtime="false"' in source
@@ -62,6 +61,10 @@ def test_now_playing_service_updates_epg():
     assert '"Player.GetActivePlayers"' in source
     assert '"Player.GetItem"' in source
     assert '"title", "artist", "file"' in source
+    assert "class RadioPlayer(xbmc.Player)" in source
+    assert "def onPlayBackEnded(self)" in source
+    assert "def onPlayBackStopped(self)" in source
+    assert "player.play(next_file)" in source
     assert "update_epg(" in source
     assert "programme_title or station_name" in source
 

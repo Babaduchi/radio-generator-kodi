@@ -61,6 +61,8 @@ files on its automatic refresh interval without restarting the PVR client.
 While a generated station is playing, a background service updates its XMLTV
 programme title to **Artist — Song** so Kodi can display the current track in
 the Radio channel list. IPTV Simple imports that change on its refresh cycle.
+The same service advances to the next shuffled smart-playlist track after each
+song ends, while an explicit Stop action ends the station normally.
 
 ## How it works
 

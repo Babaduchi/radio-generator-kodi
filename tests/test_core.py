@@ -11,7 +11,7 @@ ADDON = ROOT / "plugin.audio.smartplaylist.radio"
 def test_addon_manifest_is_valid():
     root = ET.parse(ADDON / "addon.xml").getroot()
     assert root.attrib["id"] == "plugin.audio.smartplaylist.radio"
-    assert root.attrib["version"] == "0.8.0"
+    assert root.attrib["version"] == "0.8.1"
     assert root.attrib["name"] == "Radio Generator"
     extensions = [node.attrib["point"] for node in root.findall("extension")]
     assert "xbmc.python.pluginsource" in extensions
@@ -85,6 +85,8 @@ def test_channel_settings_groups_refresh_and_epg():
     assert '"epgPathType", "0"' in source
     assert '"epgPath"' in source
     assert 'def generate_epg(' in source
-    assert '"start": "20000101000000 +0000"' in source
-    assert '"stop": "20991231235959 +0000"' in source
+    assert "timedelta(days=2)" in source
+    assert "timedelta(days=16)" in source
+    assert "20000101000000" not in source
+    assert "20991231235959" not in source
     assert "Radio setup instructions" not in source

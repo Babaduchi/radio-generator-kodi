@@ -28,6 +28,14 @@ def read_json(path):
         return {}
 
 
+def write_json(path, value):
+    destination = xbmcvfs.File(path, "w")
+    try:
+        destination.write(json.dumps(value))
+    finally:
+        destination.close()
+
+
 def json_rpc(method, params=None):
     request = {"jsonrpc": "2.0", "id": 1, "method": method}
     if params is not None:
@@ -59,22 +67,61 @@ def playing_song(active_files):
     return song, playing_file
 
 
+def seconds(value):
+    value = value or {}
+    return (
+        value.get("hours", 0) * 3600
+        + value.get("minutes", 0) * 60
+        + value.get("seconds", 0)
+        + value.get("milliseconds", 0) / 1000.0
+    )
+
+
+def playback_near_end():
+    players = json_rpc("Player.GetActivePlayers").get("result", [])
+    audio = next((player for player in players if player.get("type") == "audio"), None)
+    if not audio:
+        return False
+    properties = json_rpc(
+        "Player.GetProperties",
+        {"playerid": audio["playerid"], "properties": ["time", "totaltime"]},
+    ).get("result", {})
+    total = seconds(properties.get("totaltime"))
+    elapsed = seconds(properties.get("time"))
+    return total > 0 and total - elapsed <= 10
+
+
 class RadioPlayer(xbmc.Player):
     def __init__(self):
         super().__init__()
         self.last_file = ""
         self.next_file = ""
+        self.natural_end_ready = False
 
-    def onPlayBackEnded(self):
+    def queue_next(self):
+        if self.next_file:
+            return
         active = read_json(ACTIVE_STATION_PATH)
         files = active.get("files") or []
-        if self.last_file not in files or not files:
+        current = active.get("current") or self.last_file
+        if current not in files or not files:
             return
-        index = files.index(self.last_file)
+        index = files.index(current)
         self.next_file = files[(index + 1) % len(files)]
+        active["current"] = self.next_file
+        write_json(ACTIVE_STATION_PATH, active)
+
+    def onPlayBackEnded(self):
+        self.queue_next()
 
     def onPlayBackStopped(self):
-        self.next_file = ""
+        # Kodi reports a naturally exhausted PVR plugin stream as stopped
+        # rather than ended. Only advance when polling observed its final
+        # seconds; an earlier explicit Stop remains stopped.
+        if self.natural_end_ready:
+            self.queue_next()
+        else:
+            self.next_file = ""
 
 
 def update_epg(channel_id, station_name, programme_title):
@@ -118,8 +165,12 @@ def run():
     while not monitor.abortRequested():
         active = read_json(ACTIVE_STATION_PATH)
         song, playing_file = playing_song(set(active.get("files") or []))
+        player.last_file = active.get("current") or player.last_file
         if playing_file:
             player.last_file = playing_file
+            active["current"] = playing_file
+        if player.isPlaying():
+            player.natural_end_ready = playback_near_end()
         if active.get("channel"):
             update_epg(active["channel"], active.get("station") or "Radio", song)
         if playing_file and xbmcgui.getCurrentWindowId() in FULLSCREEN_RADIO_WINDOWS:
@@ -129,6 +180,7 @@ def run():
         if player.next_file and not player.isPlaying():
             next_file = player.next_file
             player.next_file = ""
+            player.natural_end_ready = False
             player.play(next_file)
         if monitor.waitForAbort(2):
             break

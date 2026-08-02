@@ -712,6 +712,7 @@ def play(path):
                 "channel": "smartplaylist-{}".format(station_id(path)),
                 "station": station_name(station),
                 "files": [track["file"] for track in tracks],
+                "current": tracks[0]["file"],
             }
         ),
     )

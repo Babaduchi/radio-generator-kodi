@@ -6,6 +6,7 @@ import xml.etree.ElementTree as ET
 
 import xbmc
 import xbmcaddon
+import xbmcgui
 import xbmcvfs
 
 
@@ -13,6 +14,7 @@ ADDON = xbmcaddon.Addon()
 PROFILE_DIR = xbmcvfs.translatePath(ADDON.getAddonInfo("profile"))
 ACTIVE_STATION_PATH = os.path.join(PROFILE_DIR, "active-station.json")
 EPG_PATH = os.path.join(PROFILE_DIR, "smart-playlist-radio.xml")
+FULLSCREEN_RADIO_WINDOWS = {10801, 10803, 10805, 12006}
 
 
 def read_json(path):
@@ -120,6 +122,10 @@ def run():
             player.last_file = playing_file
         if active.get("channel"):
             update_epg(active["channel"], active.get("station") or "Radio", song)
+        if playing_file and xbmcgui.getCurrentWindowId() in FULLSCREEN_RADIO_WINDOWS:
+            # Return through Kodi's navigation stack so the exact Radio channel
+            # list and group remain visible while the station keeps playing.
+            xbmc.executebuiltin("Action(Back)")
         if player.next_file and not player.isPlaying():
             next_file = player.next_file
             player.next_file = ""

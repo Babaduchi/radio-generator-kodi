@@ -11,7 +11,7 @@ ADDON = ROOT / "plugin.audio.smartplaylist.radio"
 def test_addon_manifest_is_valid():
     root = ET.parse(ADDON / "addon.xml").getroot()
     assert root.attrib["id"] == "plugin.audio.smartplaylist.radio"
-    assert root.attrib["version"] == "0.8.1"
+    assert root.attrib["version"] == "0.8.2"
     assert root.attrib["name"] == "Radio Generator"
     extensions = [node.attrib["point"] for node in root.findall("extension")]
     assert "xbmc.python.pluginsource" in extensions
@@ -56,8 +56,8 @@ def test_station_playback_resolves_real_tracks():
 
 def test_station_icons_are_selectable_and_exported():
     source = (ADDON / "main.py").read_text(encoding="utf-8")
-    assert '"Set station icon"' in source
-    assert '"Clear station icon"' in source
+    assert '"Set Station Icon"' in source
+    assert '"Clear Station Icon"' in source
     assert "browseSingle(" in source
     assert 'tvg-logo="{}"' in source
     assert 'action == "set_icon"' in source
@@ -65,22 +65,23 @@ def test_station_icons_are_selectable_and_exported():
 
 def test_established_stations_can_be_edited_and_deleted():
     source = (ADDON / "main.py").read_text(encoding="utf-8")
-    assert '"Edit station"' in source
-    assert '"Delete station"' in source
+    assert '"Edit Station"' in source
+    assert '"Delete Station"' in source
     assert 'action == "edit"' in source
     assert 'action in {"delete", "remove"}' in source
-    assert '"Smart playlist source"' in source
-    assert '"Radio channel name"' in source
-    assert '"Station artwork"' in source
+    assert '"Smart Playlist Source"' in source
+    assert '"Radio Channel Name"' in source
+    assert '"Station Artwork"' in source
     assert "STATION_NAMES_PATH" in source
 
 
 def test_channel_settings_groups_refresh_and_epg():
     source = (ADDON / "main.py").read_text(encoding="utf-8")
     assert 'action="channel_settings"' in source
-    assert '"Configure radio channel groups"' in source
+    assert '"Configure Radio Channel Groups"' in source
     assert '"Force IPTV Simple Client Refresh"' in source
     assert 'action == "force_refresh"' in source
+    assert "set_iptv_enabled(False)" not in source[source.index("def force_iptv_refresh"):source.index("def find_station")]
     assert "STATION_GROUPS_PATH" in source
     assert '"epgPathType", "0"' in source
     assert '"epgPath"' in source

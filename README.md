@@ -54,8 +54,9 @@ Selecting an established station opens its channel settings window with play,
 edit, channel-group, artwork, and delete actions. Channel groups accept one or
 more semicolon-separated names and are exported through the M3U. Radio Generator
 also creates an XMLTV EPG containing one continuous programme per station, named
-after the channel. Use **Force IPTV Simple Client Refresh** to rebuild the M3U
-and EPG and restart IPTV Simple immediately.
+after the channel. The programme uses a rolling, bounded guide window to avoid
+date-duration overflows in Kodi's PVR guide. Use **Force IPTV Simple Client
+Refresh** to rebuild the M3U and EPG and restart IPTV Simple immediately.
 
 ## How it works
 

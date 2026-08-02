@@ -7,6 +7,7 @@ import sys
 import time
 import xml.etree.ElementTree as ET
 import json
+from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlencode
 
 import xbmc
@@ -719,6 +720,14 @@ def m3u_escape(value):
 
 
 def generate_epg(found):
+    # Keep the single continuous event inside a normal guide window. Extremely
+    # long XMLTV events can overflow duration handling in Kodi/PVR clients.
+    start = (datetime.now(timezone.utc) - timedelta(days=2)).replace(
+        minute=0, second=0, microsecond=0
+    )
+    stop = start + timedelta(days=16)
+    start_text = start.strftime("%Y%m%d%H%M%S +0000")
+    stop_text = stop.strftime("%Y%m%d%H%M%S +0000")
     root = ET.Element("tv", {"generator-info-name": "Radio Generator"})
     for station in found:
         channel_id = "smartplaylist-{}".format(station_id(station["path"]))
@@ -732,8 +741,8 @@ def generate_epg(found):
             root,
             "programme",
             {
-                "start": "20000101000000 +0000",
-                "stop": "20991231235959 +0000",
+                "start": start_text,
+                "stop": stop_text,
                 "channel": channel_id,
             },
         )

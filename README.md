@@ -45,6 +45,11 @@ menu, and choose **Set station icon**. Radio Generator stores a managed copy and
 writes it to IPTV Simple as the channel's `tvg-logo`. The same menu can clear or
 replace the artwork without changing the smart playlist.
 
+Established stations also provide **Edit station** and **Delete station** in
+their context menu. Editing can switch the smart-playlist source, override the
+Radio channel name, and keep, replace, or clear the artwork. Deleting removes
+only the generated station; it never deletes the source `.xsp` smart playlist.
+
 ## How it works
 
 Only selected, established stations are written to the Radio M3U. The add-on

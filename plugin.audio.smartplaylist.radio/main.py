@@ -27,6 +27,7 @@ M3U_PATH = os.path.join(PROFILE_DIR, "smart-playlist-radio.m3u")
 STATIONS_PATH = os.path.join(PROFILE_DIR, "established-stations.json")
 STATION_ICONS_PATH = os.path.join(PROFILE_DIR, "station-icons.json")
 STATION_ICONS_DIR = os.path.join(PROFILE_DIR, "station-icons")
+STATION_NAMES_PATH = os.path.join(PROFILE_DIR, "station-names.json")
 IPTV_SIMPLE_ID = "pvr.iptvsimple"
 IPTV_PROFILE_DIR = "special://profile/addon_data/pvr.iptvsimple/"
 IPTV_INSTANCE_NAME = "Radio Generator"
@@ -134,6 +135,30 @@ def station_icon(path):
     return icon if icon and xbmcvfs.exists(icon) else ""
 
 
+def load_station_names():
+    if not xbmcvfs.exists(STATION_NAMES_PATH):
+        return {}
+    try:
+        data = json.loads(read_text(STATION_NAMES_PATH))
+        return {
+            path: name.strip()
+            for path, name in data.items()
+            if isinstance(path, str) and isinstance(name, str) and name.strip()
+        }
+    except (ValueError, TypeError, AttributeError) as exc:
+        log("Could not read station names: {}".format(exc), xbmc.LOGWARNING)
+        return {}
+
+
+def save_station_names(names):
+    xbmcvfs.mkdirs(PROFILE_DIR)
+    write_text(STATION_NAMES_PATH, json.dumps(names, indent=2, sort_keys=True))
+
+
+def station_name(station):
+    return load_station_names().get(station["path"], station["name"])
+
+
 def established_stations():
     by_path = {station["path"]: station for station in stations()}
     return [by_path[path] for path in load_established_paths() if path in by_path]
@@ -160,9 +185,10 @@ def shuffled_copy(station):
 
 
 def add_station_item(station, removable=False):
-    item = xbmcgui.ListItem(label=station["name"])
+    name = station_name(station)
+    item = xbmcgui.ListItem(label=name)
     item.setProperty("IsPlayable", "true")
-    item.setInfo("music", {"title": station["name"], "genre": "Radio Generator"})
+    item.setInfo("music", {"title": name, "genre": "Radio Generator"})
     icon = station_icon(station["path"])
     if icon:
         item.setArt({"icon": icon, "thumb": icon})
@@ -170,14 +196,17 @@ def add_station_item(station, removable=False):
     if removable:
         item.addContextMenuItems(
             [
+                ("Edit station", "RunPlugin({})".format(
+                    plugin_url(action="edit", playlist=station["path"])
+                )),
                 ("Set station icon", "RunPlugin({})".format(
                     plugin_url(action="set_icon", playlist=station["path"])
                 )),
                 ("Clear station icon", "RunPlugin({})".format(
                     plugin_url(action="clear_icon", playlist=station["path"])
                 )),
-                ("Remove radio station", "RunPlugin({})".format(
-                    plugin_url(action="remove", playlist=station["path"])
+                ("Delete station", "RunPlugin({})".format(
+                    plugin_url(action="delete", playlist=station["path"])
                 )),
             ]
         )
@@ -249,25 +278,30 @@ def add_station(path):
     xbmc.executebuiltin("Container.Refresh")
 
 
-def remove_station(path):
+def delete_station(path):
     station = find_station(path)
-    name = station["name"] if station else "station"
-    if not xbmcgui.Dialog().yesno("Remove radio station", "Remove {} from Radio?".format(name)):
+    name = station_name(station) if station else "station"
+    if not xbmcgui.Dialog().yesno(
+        "Delete established station",
+        "Delete {} from Radio?\n\nThe original smart playlist will not be deleted.".format(name),
+    ):
         return
     save_established_paths([item for item in load_established_paths() if item != path])
+    icons = load_station_icons()
+    icons.pop(path, None)
+    save_station_icons(icons)
+    names = load_station_names()
+    names.pop(path, None)
+    save_station_names(names)
     generate_m3u(show_dialog=False)
-    xbmcgui.Dialog().notification("Radio Generator", "Removed: {}".format(name))
+    xbmcgui.Dialog().notification("Radio Generator", "Deleted: {}".format(name))
     xbmc.executebuiltin("Container.Refresh")
 
 
-def set_station_icon(path):
-    station = find_station(path)
-    if not station:
-        xbmcgui.Dialog().notification("Radio Generator", "Station was not found")
-        return
+def choose_station_icon(path, name):
     selected = xbmcgui.Dialog().browseSingle(
         2,
-        "Select icon for {}".format(station["name"]),
+        "Select icon for {}".format(name),
         "files",
         ".png|.jpg|.jpeg|.webp",
         True,
@@ -275,7 +309,7 @@ def set_station_icon(path):
         station_icon(path),
     )
     if not selected:
-        return
+        return None
     extension = os.path.splitext(selected)[1].lower()
     if extension not in {".png", ".jpg", ".jpeg", ".webp"}:
         extension = ".png"
@@ -286,6 +320,17 @@ def set_station_icon(path):
     )
     if not xbmcvfs.copy(selected, destination):
         xbmcgui.Dialog().notification("Radio Generator", "Could not copy the selected icon")
+        return None
+    return destination
+
+
+def set_station_icon(path):
+    station = find_station(path)
+    if not station:
+        xbmcgui.Dialog().notification("Radio Generator", "Station was not found")
+        return
+    destination = choose_station_icon(path, station_name(station))
+    if not destination:
         return
     icons = load_station_icons()
     icons[path] = destination
@@ -302,6 +347,79 @@ def clear_station_icon(path):
         save_station_icons(icons)
         generate_m3u(show_dialog=False)
     xbmcgui.Dialog().notification("Radio Generator", "Station icon cleared")
+    xbmc.executebuiltin("Container.Refresh")
+
+
+def edit_station(path):
+    station = find_station(path)
+    available = stations()
+    if not station or not available:
+        xbmcgui.Dialog().notification("Radio Generator", "Station or smart playlist was not found")
+        return
+
+    current_index = next(
+        (index for index, item in enumerate(available) if item["path"] == path),
+        0,
+    )
+    selected_index = xbmcgui.Dialog().select(
+        "Smart playlist source",
+        [item["name"] for item in available],
+        preselect=current_index,
+    )
+    if selected_index < 0:
+        return
+    new_station = available[selected_index]
+    new_path = new_station["path"]
+    established = set(load_established_paths())
+    if new_path != path and new_path in established:
+        xbmcgui.Dialog().notification(
+            "Radio Generator",
+            "That smart playlist already has an established station",
+        )
+        return
+
+    new_name = xbmcgui.Dialog().input(
+        "Radio channel name",
+        station_name(station),
+        type=xbmcgui.INPUT_ALPHANUM,
+    ).strip()
+    if not new_name:
+        new_name = new_station["name"]
+
+    artwork_action = xbmcgui.Dialog().select(
+        "Station artwork",
+        ["Keep current artwork", "Choose new artwork", "Clear artwork"],
+        preselect=0,
+    )
+    if artwork_action < 0:
+        return
+    current_icon = station_icon(path)
+    if artwork_action == 1:
+        new_icon = choose_station_icon(new_path, new_name)
+        if not new_icon:
+            return
+    elif artwork_action == 2:
+        new_icon = ""
+    else:
+        new_icon = current_icon
+
+    paths = [new_path if item == path else item for item in load_established_paths()]
+    save_established_paths(paths)
+
+    names = load_station_names()
+    names.pop(path, None)
+    if new_name != new_station["name"]:
+        names[new_path] = new_name
+    save_station_names(names)
+
+    icons = load_station_icons()
+    icons.pop(path, None)
+    if new_icon:
+        icons[new_path] = new_icon
+    save_station_icons(icons)
+
+    generate_m3u(show_dialog=False)
+    xbmcgui.Dialog().notification("Radio Generator", "Station updated: {}".format(new_name))
     xbmc.executebuiltin("Container.Refresh")
 
 
@@ -482,7 +600,7 @@ def generate_m3u(show_dialog=True):
     xbmcvfs.mkdirs(PROFILE_DIR)
     lines = ["#EXTM3U"]
     for number, station in enumerate(found, 1):
-        name = m3u_escape(station["name"])
+        name = m3u_escape(station_name(station))
         sid = station_id(station["path"])
         icon = station_icon(station["path"])
         logo_attribute = ' tvg-logo="{}"'.format(m3u_escape(icon)) if icon else ""
@@ -538,8 +656,10 @@ def dispatch():
     elif action == "add":
         add_station(params.get("playlist", [""])[0])
         xbmcplugin.endOfDirectory(HANDLE, succeeded=True, updateListing=True)
-    elif action == "remove":
-        remove_station(params.get("playlist", [""])[0])
+    elif action in {"delete", "remove"}:
+        delete_station(params.get("playlist", [""])[0])
+    elif action == "edit":
+        edit_station(params.get("playlist", [""])[0])
     elif action == "set_icon":
         set_station_icon(params.get("playlist", [""])[0])
     elif action == "clear_icon":

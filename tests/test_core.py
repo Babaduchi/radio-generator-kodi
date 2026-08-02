@@ -11,7 +11,7 @@ ADDON = ROOT / "plugin.audio.smartplaylist.radio"
 def test_addon_manifest_is_valid():
     root = ET.parse(ADDON / "addon.xml").getroot()
     assert root.attrib["id"] == "plugin.audio.smartplaylist.radio"
-    assert root.attrib["version"] == "0.9.3"
+    assert root.attrib["version"] == "0.9.4"
     assert root.attrib["name"] == "Radio Generator"
     extensions = [node.attrib["point"] for node in root.findall("extension")]
     assert "xbmc.python.pluginsource" in extensions
@@ -68,6 +68,8 @@ def test_now_playing_service_updates_epg():
     assert '"Player.GetProperties"' in source
     assert "def playback_near_end()" in source
     assert "if self.natural_end_ready" in source
+    assert 'xbmc.getCondVisibility("System.ScreenSaverActive")' in source
+    assert 'xbmc.executebuiltin("ActivateScreensaver")' in source
     assert "FULLSCREEN_RADIO_WINDOWS" in source
     assert 'xbmc.executebuiltin("Action(Back)")' in source
     assert "update_epg(" in source

@@ -97,6 +97,7 @@ class RadioPlayer(xbmc.Player):
         self.last_file = ""
         self.next_file = ""
         self.natural_end_ready = False
+        self.restore_screensaver = False
 
     def queue_next(self):
         if self.next_file:
@@ -181,8 +182,14 @@ def run():
             next_file = player.next_file
             player.next_file = ""
             player.natural_end_ready = False
+            player.restore_screensaver = xbmc.getCondVisibility("System.ScreenSaverActive")
             player.play(next_file)
-        if monitor.waitForAbort(2):
+        elif player.restore_screensaver and player.isPlaying():
+            # Starting the next file is seen as activity by Kodi. Restore a
+            # screensaver that was active before this automatic transition.
+            xbmc.executebuiltin("ActivateScreensaver")
+            player.restore_screensaver = False
+        if monitor.waitForAbort(0.5):
             break
 
 

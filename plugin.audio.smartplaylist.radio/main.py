@@ -16,6 +16,8 @@ import xbmcgui
 import xbmcplugin
 import xbmcvfs
 
+from storage import DEFAULT_GROUPS, StationStore
+
 
 ADDON = xbmcaddon.Addon()
 ADDON_ID = ADDON.getAddonInfo("id")
@@ -23,19 +25,15 @@ HANDLE = int(sys.argv[1])
 BASE_URL = sys.argv[0]
 MUSIC_PLAYLIST_DIR = "special://profile/playlists/music/"
 PROFILE_DIR = xbmcvfs.translatePath(ADDON.getAddonInfo("profile"))
-GENERATED_DIR = os.path.join(PROFILE_DIR, "stations")
 M3U_PATH = os.path.join(PROFILE_DIR, "smart-playlist-radio.m3u")
 EPG_PATH = os.path.join(PROFILE_DIR, "smart-playlist-radio.xml")
-STATIONS_PATH = os.path.join(PROFILE_DIR, "established-stations.json")
-STATION_ICONS_PATH = os.path.join(PROFILE_DIR, "station-icons.json")
 STATION_ICONS_DIR = os.path.join(PROFILE_DIR, "station-icons")
-STATION_NAMES_PATH = os.path.join(PROFILE_DIR, "station-names.json")
-STATION_GROUPS_PATH = os.path.join(PROFILE_DIR, "station-groups.json")
 ACTIVE_STATION_PATH = os.path.join(PROFILE_DIR, "active-station.json")
 IPTV_SIMPLE_ID = "pvr.iptvsimple"
 IPTV_PROFILE_DIR = "special://profile/addon_data/pvr.iptvsimple/"
 IPTV_INSTANCE_NAME = "Radio Generator"
 SUPPORTED_TYPES = {"songs", "albums", "artists", "mixed", "musicvideos"}
+STORE = StationStore(PROFILE_DIR, xbmcvfs)
 
 
 def log(message, level=xbmc.LOGINFO):
@@ -99,92 +97,20 @@ def stations():
 
 
 def load_established_paths():
-    if not xbmcvfs.exists(STATIONS_PATH):
-        return []
-    try:
-        data = json.loads(read_text(STATIONS_PATH))
-        return [path for path in data if isinstance(path, str)]
-    except (ValueError, TypeError) as exc:
-        log("Could not read established stations: {}".format(exc), xbmc.LOGWARNING)
-        return []
-
-
-def save_established_paths(paths):
-    xbmcvfs.mkdirs(PROFILE_DIR)
-    write_text(STATIONS_PATH, json.dumps(sorted(set(paths)), indent=2))
-
-
-def load_station_icons():
-    if not xbmcvfs.exists(STATION_ICONS_PATH):
-        return {}
-    try:
-        data = json.loads(read_text(STATION_ICONS_PATH))
-        return {
-            path: icon
-            for path, icon in data.items()
-            if isinstance(path, str) and isinstance(icon, str)
-        }
-    except (ValueError, TypeError, AttributeError) as exc:
-        log("Could not read station icons: {}".format(exc), xbmc.LOGWARNING)
-        return {}
-
-
-def save_station_icons(icons):
-    xbmcvfs.mkdirs(PROFILE_DIR)
-    write_text(STATION_ICONS_PATH, json.dumps(icons, indent=2, sort_keys=True))
+    return list(STORE.load())
 
 
 def station_icon(path):
-    icon = load_station_icons().get(path, "")
+    icon = STORE.load().get(path, {}).get("icon", "")
     return icon if icon and xbmcvfs.exists(icon) else ""
 
 
-def load_station_names():
-    if not xbmcvfs.exists(STATION_NAMES_PATH):
-        return {}
-    try:
-        data = json.loads(read_text(STATION_NAMES_PATH))
-        return {
-            path: name.strip()
-            for path, name in data.items()
-            if isinstance(path, str) and isinstance(name, str) and name.strip()
-        }
-    except (ValueError, TypeError, AttributeError) as exc:
-        log("Could not read station names: {}".format(exc), xbmc.LOGWARNING)
-        return {}
-
-
-def save_station_names(names):
-    xbmcvfs.mkdirs(PROFILE_DIR)
-    write_text(STATION_NAMES_PATH, json.dumps(names, indent=2, sort_keys=True))
-
-
 def station_name(station):
-    return load_station_names().get(station["path"], station["name"])
-
-
-def load_station_groups():
-    if not xbmcvfs.exists(STATION_GROUPS_PATH):
-        return {}
-    try:
-        data = json.loads(read_text(STATION_GROUPS_PATH))
-        return {
-            path: [group.strip() for group in groups if isinstance(group, str) and group.strip()]
-            for path, groups in data.items()
-            if isinstance(path, str) and isinstance(groups, list)
-        }
-    except (ValueError, TypeError, AttributeError) as exc:
-        log("Could not read station groups: {}".format(exc), xbmc.LOGWARNING)
-        return {}
-
-
-def save_station_groups(groups):
-    xbmcvfs.mkdirs(PROFILE_DIR)
-    write_text(STATION_GROUPS_PATH, json.dumps(groups, indent=2, sort_keys=True))
+    return STORE.load().get(station["path"], {}).get("name", station["name"])
 
 
 def station_groups(path):
-    return load_station_groups().get(path, ["Smart Playlists"])
+    return STORE.load().get(path, {}).get("groups", DEFAULT_GROUPS)
 
 
 def established_stations():
@@ -194,22 +120,6 @@ def established_stations():
 
 def station_id(path):
     return hashlib.sha1(path.encode("utf-8")).hexdigest()[:12]
-
-
-def shuffled_copy(station):
-    """Create a generated copy so the user's original XSP is never modified."""
-    xbmcvfs.mkdirs(GENERATED_DIR)
-    root = ET.fromstring(read_text(station["path"]))
-    order = root.find("order")
-    if order is None:
-        order = ET.SubElement(root, "order")
-    order.set("direction", "ascending")
-    order.text = "random"
-    destination = os.path.join(GENERATED_DIR, station_id(station["path"]) + ".xsp")
-    xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>\n'
-    xml += ET.tostring(root, encoding="unicode")
-    write_text(destination, xml)
-    return destination
 
 
 def add_station_item(station, removable=False):
@@ -241,8 +151,6 @@ def add_station_item(station, removable=False):
 
 
 def index():
-    # Keep the PVR source current after add-on upgrades and playlist changes.
-    generate_m3u(show_dialog=False)
     established = xbmcgui.ListItem(label="Established Radio Channels")
     established.setArt({"icon": "DefaultMusicSongs.png"})
     xbmcplugin.addDirectoryItem(
@@ -299,8 +207,7 @@ def add_station(path):
         return
     paths = load_established_paths()
     if path not in paths:
-        paths.append(path)
-        save_established_paths(paths)
+        STORE.add(path)
     generate_m3u(show_dialog=False)
     xbmcgui.Dialog().notification("Radio Generator", "Established: {}".format(station["name"]))
     xbmc.executebuiltin("Container.Refresh")
@@ -314,16 +221,7 @@ def delete_station(path):
         "Delete {} from Radio?\n\nThe original smart playlist will not be deleted.".format(name),
     ):
         return
-    save_established_paths([item for item in load_established_paths() if item != path])
-    icons = load_station_icons()
-    icons.pop(path, None)
-    save_station_icons(icons)
-    names = load_station_names()
-    names.pop(path, None)
-    save_station_names(names)
-    groups = load_station_groups()
-    groups.pop(path, None)
-    save_station_groups(groups)
+    STORE.remove(path)
     generate_m3u(show_dialog=False)
     xbmcgui.Dialog().notification("Radio Generator", "Deleted: {}".format(name))
     xbmc.executebuiltin("Container.Refresh")
@@ -363,9 +261,7 @@ def set_station_icon(path):
     destination = choose_station_icon(path, station_name(station))
     if not destination:
         return
-    icons = load_station_icons()
-    icons[path] = destination
-    save_station_icons(icons)
+    STORE.update(path, icon=destination)
     generate_m3u(show_dialog=False)
     xbmcgui.Dialog().notification("Radio Generator", "Station icon updated")
     xbmc.executebuiltin("Container.Refresh")
@@ -387,9 +283,7 @@ def configure_station_groups(path):
         cleaned = group.strip()
         if cleaned and cleaned not in groups:
             groups.append(cleaned)
-    mappings = load_station_groups()
-    mappings[path] = groups
-    save_station_groups(mappings)
+    STORE.update(path, groups=groups)
     generate_m3u(show_dialog=False)
     xbmcgui.Dialog().notification(
         "Radio Generator",
@@ -431,10 +325,8 @@ def channel_settings(path):
 
 
 def clear_station_icon(path):
-    icons = load_station_icons()
-    if path in icons:
-        del icons[path]
-        save_station_icons(icons)
+    if STORE.load().get(path, {}).get("icon"):
+        STORE.update(path, icon=None)
         generate_m3u(show_dialog=False)
     xbmcgui.Dialog().notification("Radio Generator", "Station icon cleared")
     xbmc.executebuiltin("Container.Refresh")
@@ -493,25 +385,12 @@ def edit_station(path):
     else:
         new_icon = current_icon
 
-    paths = [new_path if item == path else item for item in load_established_paths()]
-    save_established_paths(paths)
-
-    names = load_station_names()
-    names.pop(path, None)
-    if new_name != new_station["name"]:
-        names[new_path] = new_name
-    save_station_names(names)
-
-    icons = load_station_icons()
-    icons.pop(path, None)
-    if new_icon:
-        icons[new_path] = new_icon
-    save_station_icons(icons)
-
-    groups = load_station_groups()
-    old_groups = groups.pop(path, ["Smart Playlists"])
-    groups[new_path] = old_groups
-    save_station_groups(groups)
+    STORE.move(
+        path,
+        new_path,
+        name=new_name if new_name != new_station["name"] else None,
+        icon=new_icon or None,
+    )
 
     generate_m3u(show_dialog=False)
     xbmcgui.Dialog().notification("Radio Generator", "Station updated: {}".format(new_name))
@@ -652,11 +531,10 @@ def find_station(path):
 
 def expanded_tracks(station):
     """Ask Kodi to evaluate the XSP and return concrete playable library files."""
-    target = shuffled_copy(station)
     response = json_rpc(
         "Files.GetDirectory",
         {
-            "directory": target,
+            "directory": station["path"],
             "media": "music",
             "properties": ["title", "artist", "album", "duration", "thumbnail"],
             "limits": {"start": 0, "end": 1000},

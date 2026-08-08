@@ -1,17 +1,48 @@
 """Dependency-free checks for the on-disk add-on package."""
 from pathlib import Path
 import ast
+import json
+import sys
+import tempfile
 import xml.etree.ElementTree as ET
 
 
 ROOT = Path(__file__).resolve().parents[1]
 ADDON = ROOT / "plugin.audio.smartplaylist.radio"
+sys.path.insert(0, str(ADDON))
+from storage import StationStore, merge_legacy  # noqa: E402
+
+
+class LocalFile:
+    def __init__(self, path, mode="r"):
+        self.handle = open(path, mode, encoding="utf-8")
+
+    def read(self):
+        return self.handle.read()
+
+    def write(self, value):
+        return self.handle.write(value)
+
+    def close(self):
+        self.handle.close()
+
+
+class LocalVFS:
+    File = LocalFile
+
+    @staticmethod
+    def exists(path):
+        return Path(path).exists()
+
+    @staticmethod
+    def mkdirs(path):
+        Path(path).mkdir(parents=True, exist_ok=True)
 
 
 def test_addon_manifest_is_valid():
     root = ET.parse(ADDON / "addon.xml").getroot()
     assert root.attrib["id"] == "plugin.audio.smartplaylist.radio"
-    assert root.attrib["version"] == "0.9.5"
+    assert root.attrib["version"] == "1.0.0"
     assert root.attrib["name"] == "Radio Generator"
     extensions = [node.attrib["point"] for node in root.findall("extension")]
     assert "xbmc.python.pluginsource" in extensions
@@ -20,6 +51,46 @@ def test_addon_manifest_is_valid():
 def test_main_is_valid_python():
     ast.parse((ADDON / "main.py").read_text(encoding="utf-8"))
     ast.parse((ADDON / "service.py").read_text(encoding="utf-8"))
+    ast.parse((ADDON / "storage.py").read_text(encoding="utf-8"))
+
+
+def test_legacy_station_metadata_migrates_without_loss():
+    records = merge_legacy(
+        ["one.xsp", "two.xsp"],
+        {"one.xsp": "Custom One"},
+        {"one.xsp": "/icons/one.png"},
+        {"one.xsp": ["Rock", " Favorites "], "two.xsp": []},
+    )
+    assert records == {
+        "one.xsp": {
+            "name": "Custom One",
+            "icon": "/icons/one.png",
+            "groups": ["Rock", "Favorites"],
+        },
+        "two.xsp": {"groups": []},
+    }
+
+
+def test_station_store_migrates_and_supports_crud():
+    with tempfile.TemporaryDirectory() as profile:
+        legacy = {
+            "established-stations.json": ["one.xsp"],
+            "station-names.json": {"one.xsp": "One"},
+            "station-icons.json": {"one.xsp": "/one.png"},
+            "station-groups.json": {"one.xsp": ["Group"]},
+        }
+        for name, value in legacy.items():
+            Path(profile, name).write_text(json.dumps(value), encoding="utf-8")
+        store = StationStore(profile, LocalVFS)
+        assert store.load()["one.xsp"]["name"] == "One"
+        assert Path(profile, "stations.json").is_file()
+        store.update("one.xsp", name="Renamed", icon=None)
+        store.move("one.xsp", "two.xsp", groups=["New Group"])
+        store.add("three.xsp")
+        store.remove("three.xsp")
+        assert store.load() == {
+            "two.xsp": {"name": "Renamed", "groups": ["New Group"]}
+        }
 
 
 def test_manifest_entrypoint_exists():
@@ -97,7 +168,7 @@ def test_established_stations_can_be_edited_and_deleted():
     assert '"Smart Playlist Source"' in source
     assert '"Radio Channel Name"' in source
     assert '"Station Artwork"' in source
-    assert "STATION_NAMES_PATH" in source
+    assert "STORE.move(" in source
 
 
 def test_channel_settings_groups_refresh_and_epg():
@@ -107,7 +178,7 @@ def test_channel_settings_groups_refresh_and_epg():
     assert '"Force IPTV Simple Client Refresh"' in source
     assert 'action == "force_refresh"' in source
     assert "set_iptv_enabled(False)" not in source[source.index("def force_iptv_refresh"):source.index("def find_station")]
-    assert "STATION_GROUPS_PATH" in source
+    assert "STORE.update(path, groups=groups)" in source
     assert '"epgPathType", "0"' in source
     assert '"epgPath"' in source
     assert 'def generate_epg(' in source
@@ -116,3 +187,5 @@ def test_channel_settings_groups_refresh_and_epg():
     assert "20000101000000" not in source
     assert "20991231235959" not in source
     assert "Radio setup instructions" not in source
+    index_body = source[source.index("def index():"):source.index("def list_established():")]
+    assert "generate_m3u(" not in index_body

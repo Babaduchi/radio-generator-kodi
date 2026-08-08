@@ -713,6 +713,7 @@ def play(path):
                 "station": station_name(station),
                 "files": [track["file"] for track in tracks],
                 "current": tracks[0]["file"],
+                "session_active": True,
             }
         ),
     )

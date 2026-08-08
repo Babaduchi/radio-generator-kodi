@@ -67,6 +67,9 @@ PVR plugin streams that Kodi reports as stopped at their natural end are
 distinguished from an explicit Stop using the track's elapsed and total time.
 If Kodi's screensaver is active during an automatic track transition, Radio
 Generator restores it as soon as the next song begins.
+The continuation session is owned only by the manually selected radio channel.
+Stopping it closes the session, so later music or video playback cannot restart
+the radio when that unrelated item finishes.
 Playback stays on the Radio channel list instead of switching to Kodi's
 fullscreen Now Playing visualisation.
 

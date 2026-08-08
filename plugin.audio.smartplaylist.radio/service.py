@@ -98,11 +98,21 @@ class RadioPlayer(xbmc.Player):
         self.next_file = ""
         self.natural_end_ready = False
         self.restore_screensaver = False
+        self.owns_radio_playback = False
+
+    def deactivate_session(self):
+        active = read_json(ACTIVE_STATION_PATH)
+        active["session_active"] = False
+        write_json(ACTIVE_STATION_PATH, active)
+        self.next_file = ""
+        self.natural_end_ready = False
 
     def queue_next(self):
         if self.next_file:
             return
         active = read_json(ACTIVE_STATION_PATH)
+        if not active.get("session_active"):
+            return
         files = active.get("files") or []
         current = active.get("current") or self.last_file
         if current not in files or not files:
@@ -113,16 +123,19 @@ class RadioPlayer(xbmc.Player):
         write_json(ACTIVE_STATION_PATH, active)
 
     def onPlayBackEnded(self):
-        self.queue_next()
+        if self.owns_radio_playback:
+            self.queue_next()
+        self.owns_radio_playback = False
 
     def onPlayBackStopped(self):
         # Kodi reports a naturally exhausted PVR plugin stream as stopped
         # rather than ended. Only advance when polling observed its final
         # seconds; an earlier explicit Stop remains stopped.
-        if self.natural_end_ready:
+        if self.owns_radio_playback and self.natural_end_ready:
             self.queue_next()
-        else:
-            self.next_file = ""
+        elif self.owns_radio_playback:
+            self.deactivate_session()
+        self.owns_radio_playback = False
 
 
 def update_epg(channel_id, station_name, programme_title):
@@ -170,6 +183,7 @@ def run():
         if playing_file:
             player.last_file = playing_file
             active["current"] = playing_file
+            player.owns_radio_playback = bool(active.get("session_active"))
         if player.isPlaying():
             player.natural_end_ready = playback_near_end()
         if active.get("channel"):

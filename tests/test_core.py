@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ADDON = ROOT / "plugin.audio.smartplaylist.radio"
 sys.path.insert(0, str(ADDON))
 from storage import StationStore, merge_legacy  # noqa: E402
+from playback import duration_near_end, is_selected_radio_track  # noqa: E402
 
 
 class LocalFile:
@@ -42,7 +43,7 @@ class LocalVFS:
 def test_addon_manifest_is_valid():
     root = ET.parse(ADDON / "addon.xml").getroot()
     assert root.attrib["id"] == "plugin.audio.smartplaylist.radio"
-    assert root.attrib["version"] == "1.0.0"
+    assert root.attrib["version"] == "1.0.1"
     assert root.attrib["name"] == "Radio Generator"
     extensions = [node.attrib["point"] for node in root.findall("extension")]
     assert "xbmc.python.pluginsource" in extensions
@@ -127,6 +128,17 @@ def test_station_playback_resolves_real_tracks():
     assert 'radio="true" realtime="false"' in source
 
 
+def test_radio_continuation_requires_manual_session_and_uses_duration_fallback():
+    active = {"session_active": True, "files": ["one.mp3", "two.mp3"]}
+    assert is_selected_radio_track(active, "one.mp3")
+    assert not is_selected_radio_track(active, "other.mp3")
+    active["session_active"] = False
+    assert not is_selected_radio_track(active, "one.mp3")
+    assert not duration_near_end(100, 180, 269)
+    assert duration_near_end(100, 180, 270)
+    assert not duration_near_end(0, 180, 999)
+
+
 def test_now_playing_service_updates_epg():
     source = (ADDON / "service.py").read_text(encoding="utf-8")
     assert '"Player.GetActivePlayers"' in source
@@ -138,7 +150,12 @@ def test_now_playing_service_updates_epg():
     assert "player.play(next_file)" in source
     assert '"Player.GetProperties"' in source
     assert "def playback_near_end()" in source
-    assert "self.owns_radio_playback and self.natural_end_ready" in source
+    assert '"durations": {' in (ADDON / "main.py").read_text(encoding="utf-8")
+    assert "def duration_near_end(self)" in source
+    assert "self.natural_end_ready or self.duration_near_end()" in source
+    assert "def observe_radio_track(self, active, playing_file)" in source
+    assert "is_selected_radio_track(active, playing_file)" in source
+    assert "self.natural_end_ready or self.duration_near_end()" in source
     assert 'xbmc.getCondVisibility("System.ScreenSaverActive")' in source
     assert 'xbmc.executebuiltin("ActivateScreensaver")' in source
     assert "self.owns_radio_playback" in source

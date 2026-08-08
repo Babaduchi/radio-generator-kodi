@@ -2,12 +2,15 @@
 
 import json
 import os
+import time
 import xml.etree.ElementTree as ET
 
 import xbmc
 import xbmcaddon
 import xbmcgui
 import xbmcvfs
+
+from playback import duration_near_end, is_selected_radio_track
 
 
 ADDON = xbmcaddon.Addon()
@@ -99,6 +102,8 @@ class RadioPlayer(xbmc.Player):
         self.natural_end_ready = False
         self.restore_screensaver = False
         self.owns_radio_playback = False
+        self.track_started_at = 0.0
+        self.expected_duration = 0.0
 
     def deactivate_session(self):
         active = read_json(ACTIVE_STATION_PATH)
@@ -106,6 +111,25 @@ class RadioPlayer(xbmc.Player):
         write_json(ACTIVE_STATION_PATH, active)
         self.next_file = ""
         self.natural_end_ready = False
+        self.track_started_at = 0.0
+        self.expected_duration = 0.0
+
+    def observe_radio_track(self, active, playing_file):
+        """Claim only a track belonging to the manually-created radio session."""
+        if not is_selected_radio_track(active, playing_file):
+            return
+        if playing_file != self.last_file or not self.owns_radio_playback:
+            self.track_started_at = time.monotonic()
+        self.last_file = playing_file
+        self.expected_duration = float(
+            (active.get("durations") or {}).get(playing_file) or 0
+        )
+        self.owns_radio_playback = True
+
+    def duration_near_end(self):
+        return duration_near_end(
+            self.track_started_at, self.expected_duration, time.monotonic()
+        )
 
     def queue_next(self):
         if self.next_file:
@@ -128,10 +152,13 @@ class RadioPlayer(xbmc.Player):
         self.owns_radio_playback = False
 
     def onPlayBackStopped(self):
-        # Kodi reports a naturally exhausted PVR plugin stream as stopped
-        # rather than ended. Only advance when polling observed its final
-        # seconds; an earlier explicit Stop remains stopped.
-        if self.owns_radio_playback and self.natural_end_ready:
+        # Kodi often reports an exhausted PVR plugin item as stopped and may
+        # omit Player.GetProperties.totaltime. The XSP duration is therefore
+        # a second natural-end signal. An earlier explicit Stop still closes
+        # the session instead of restarting it.
+        if self.owns_radio_playback and (
+            self.natural_end_ready or self.duration_near_end()
+        ):
             self.queue_next()
         elif self.owns_radio_playback:
             self.deactivate_session()
@@ -181,11 +208,12 @@ def run():
         song, playing_file = playing_song(set(active.get("files") or []))
         player.last_file = active.get("current") or player.last_file
         if playing_file:
-            player.last_file = playing_file
             active["current"] = playing_file
-            player.owns_radio_playback = bool(active.get("session_active"))
+            player.observe_radio_track(active, playing_file)
         if player.isPlaying():
-            player.natural_end_ready = playback_near_end()
+            player.natural_end_ready = (
+                playback_near_end() or player.duration_near_end()
+            )
         if active.get("channel"):
             update_epg(active["channel"], active.get("station") or "Radio", song)
         if playing_file and xbmcgui.getCurrentWindowId() in FULLSCREEN_RADIO_WINDOWS:

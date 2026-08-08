@@ -37,8 +37,10 @@ Manual fallback:
 The channels will appear in **TV > Radio**, in the **Smart Playlists** group.
 
 When a station is selected, Radio Generator asks Kodi to evaluate the smart
-playlist, shuffles the resulting song files, fills the music queue, and resolves
-the first concrete track for IPTV Simple playback.
+playlist, shuffles the resulting song files, and resolves the first concrete
+track for IPTV Simple playback. Station names, artwork, and
+groups are stored together; existing installations migrate their legacy state
+automatically.
 
 To add artwork, open **Established Radio Channels**, open a station's context
 menu, and choose **Set station icon**. Radio Generator stores a managed copy and
@@ -64,7 +66,8 @@ the Radio channel list. IPTV Simple imports that change on its refresh cycle.
 The same service advances to the next shuffled smart-playlist track after each
 song ends, while an explicit Stop action ends the station normally.
 PVR plugin streams that Kodi reports as stopped at their natural end are
-distinguished from an explicit Stop using the track's elapsed and total time.
+distinguished from an explicit Stop using Kodi's elapsed/total time when
+available, with the smart-playlist track duration as a fallback.
 If Kodi's screensaver is active during an automatic track transition, Radio
 Generator restores it as soon as the next song begins.
 The continuation session is owned only by the manually selected radio channel.
@@ -76,9 +79,9 @@ fullscreen Now Playing visualisation.
 ## How it works
 
 Only selected, established stations are written to the Radio M3U. The add-on
-never edits the user's XSP files. At playback it makes a private
-copy in the add-on profile and sets its ordering to `random`. The generated M3U
-uses Kodi `plugin://` URLs and marks every entry with `radio="true"`.
+never edits the user's XSP files. Kodi evaluates the original playlist and
+Radio Generator shuffles the returned tracks in memory. The generated M3U uses
+Kodi `plugin://` URLs and marks every entry with `radio="true"`.
 
 ## Current limitation
 

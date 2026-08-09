@@ -10,7 +10,7 @@ import xbmcaddon
 import xbmcgui
 import xbmcvfs
 
-from playback import duration_near_end, is_selected_radio_track
+from playback import duration_near_end, is_fresh_manual_session, is_selected_radio_track
 
 
 ADDON = xbmcaddon.Addon()
@@ -18,6 +18,11 @@ PROFILE_DIR = xbmcvfs.translatePath(ADDON.getAddonInfo("profile"))
 ACTIVE_STATION_PATH = os.path.join(PROFILE_DIR, "active-station.json")
 EPG_PATH = os.path.join(PROFILE_DIR, "smart-playlist-radio.xml")
 FULLSCREEN_RADIO_WINDOWS = {10801, 10803, 10805, 12006}
+MANUAL_LAUNCH_WINDOW = 15
+
+
+def log(message):
+    xbmc.log("[Radio Generator] {}".format(message), xbmc.LOGINFO)
 
 
 def read_json(path):
@@ -104,6 +109,26 @@ class RadioPlayer(xbmc.Player):
         self.owns_radio_playback = False
         self.track_started_at = 0.0
         self.expected_duration = 0.0
+        self.session_id = ""
+
+    def sync_manual_session(self, active):
+        """Arm a newly selected PVR station without trusting its wrapper path."""
+        session_id = active.get("session_id") or ""
+        if not session_id or session_id == self.session_id:
+            return
+        self.session_id = session_id
+        if not is_fresh_manual_session(active, time.time(), MANUAL_LAUNCH_WINDOW):
+            self.owns_radio_playback = False
+            log("Ignored stale or invalid radio session {}".format(session_id))
+            return
+        current = active.get("current") or ""
+        self.last_file = current
+        self.expected_duration = float(
+            (active.get("durations") or {}).get(current) or 0
+        )
+        self.track_started_at = time.monotonic()
+        self.owns_radio_playback = True
+        log("Claimed manually selected radio session {}".format(session_id))
 
     def deactivate_session(self):
         active = read_json(ACTIVE_STATION_PATH)
@@ -113,6 +138,7 @@ class RadioPlayer(xbmc.Player):
         self.natural_end_ready = False
         self.track_started_at = 0.0
         self.expected_duration = 0.0
+        log("Closed radio session after explicit stop")
 
     def observe_radio_track(self, active, playing_file):
         """Claim only a track belonging to the manually-created radio session."""
@@ -145,6 +171,13 @@ class RadioPlayer(xbmc.Player):
         self.next_file = files[(index + 1) % len(files)]
         active["current"] = self.next_file
         write_json(ACTIVE_STATION_PATH, active)
+        log("Queued next radio track: {}".format(self.next_file))
+
+    def onPlayBackStarted(self):
+        # The PVR player reports a pvr:// wrapper rather than the resolved song.
+        # Claim it from the fresh selection token written immediately before
+        # setResolvedUrl, not from Player.GetItem.file.
+        self.sync_manual_session(read_json(ACTIVE_STATION_PATH))
 
     def onPlayBackEnded(self):
         if self.owns_radio_playback:
@@ -225,6 +258,13 @@ def run():
             player.next_file = ""
             player.natural_end_ready = False
             player.restore_screensaver = xbmc.getCondVisibility("System.ScreenSaverActive")
+            player.last_file = next_file
+            player.expected_duration = float(
+                (active.get("durations") or {}).get(next_file) or 0
+            )
+            player.track_started_at = time.monotonic()
+            player.owns_radio_playback = bool(active.get("session_active"))
+            log("Starting queued radio track: {}".format(next_file))
             player.play(next_file)
         elif player.restore_screensaver and player.isPlaying():
             # Starting the next file is seen as activity by Kodi. Restore a

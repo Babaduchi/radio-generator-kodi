@@ -11,7 +11,11 @@ ROOT = Path(__file__).resolve().parents[1]
 ADDON = ROOT / "plugin.audio.smartplaylist.radio"
 sys.path.insert(0, str(ADDON))
 from storage import StationStore, merge_legacy  # noqa: E402
-from playback import duration_near_end, is_selected_radio_track  # noqa: E402
+from playback import (  # noqa: E402
+    duration_near_end,
+    is_fresh_manual_session,
+    is_selected_radio_track,
+)
 
 
 class LocalFile:
@@ -43,7 +47,7 @@ class LocalVFS:
 def test_addon_manifest_is_valid():
     root = ET.parse(ADDON / "addon.xml").getroot()
     assert root.attrib["id"] == "plugin.audio.smartplaylist.radio"
-    assert root.attrib["version"] == "1.0.1"
+    assert root.attrib["version"] == "1.0.2"
     assert root.attrib["name"] == "Radio Generator"
     extensions = [node.attrib["point"] for node in root.findall("extension")]
     assert "xbmc.python.pluginsource" in extensions
@@ -123,6 +127,8 @@ def test_iptv_simple_autoconfiguration_exists():
 def test_station_playback_resolves_real_tracks():
     source = (ADDON / "main.py").read_text(encoding="utf-8")
     assert '"Files.GetDirectory"' in source
+    assert "while True:" in source
+    assert 'limits.get("total", end)' in source
     assert "setResolvedUrl(HANDLE, True, track_list_item(tracks[0]))" in source
     assert 'setMimeType("audio/x-xsp")' not in source
     assert 'radio="true" realtime="false"' in source
@@ -137,6 +143,20 @@ def test_radio_continuation_requires_manual_session_and_uses_duration_fallback()
     assert not duration_near_end(100, 180, 269)
     assert duration_near_end(100, 180, 270)
     assert not duration_near_end(0, 180, 999)
+    manual = {
+        "session_active": True,
+        "session_id": "selection-1",
+        "selected_at": 100,
+        "current": "one.mp3",
+        "files": ["one.mp3", "two.mp3"],
+    }
+    assert is_fresh_manual_session(manual, 110)
+    assert not is_fresh_manual_session(manual, 116)
+    manual["session_active"] = False
+    assert not is_fresh_manual_session(manual, 105)
+    manual["session_active"] = True
+    manual["current"] = "unrelated.mp3"
+    assert not is_fresh_manual_session(manual, 105)
 
 
 def test_now_playing_service_updates_epg():
@@ -151,6 +171,12 @@ def test_now_playing_service_updates_epg():
     assert '"Player.GetProperties"' in source
     assert "def playback_near_end()" in source
     assert '"durations": {' in (ADDON / "main.py").read_text(encoding="utf-8")
+    assert '"session_id": uuid.uuid4().hex' in (ADDON / "main.py").read_text(encoding="utf-8")
+    assert '"selected_at": time.time()' in (ADDON / "main.py").read_text(encoding="utf-8")
+    assert "def sync_manual_session(self, active)" in source
+    assert "MANUAL_LAUNCH_WINDOW = 15" in source
+    started = source[source.index("def onPlayBackStarted(self):"):source.index("def onPlayBackEnded(self):")]
+    assert "self.sync_manual_session(read_json(ACTIVE_STATION_PATH))" in started
     assert "def duration_near_end(self)" in source
     assert "self.natural_end_ready or self.duration_near_end()" in source
     assert "def observe_radio_track(self, active, playing_file)" in source

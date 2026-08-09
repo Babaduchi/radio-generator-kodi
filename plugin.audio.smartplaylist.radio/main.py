@@ -5,6 +5,7 @@ import os
 import random
 import sys
 import time
+import uuid
 import xml.etree.ElementTree as ET
 import json
 from datetime import datetime, timedelta, timezone
@@ -531,16 +532,28 @@ def find_station(path):
 
 def expanded_tracks(station):
     """Ask Kodi to evaluate the XSP and return concrete playable library files."""
-    response = json_rpc(
-        "Files.GetDirectory",
-        {
-            "directory": station["path"],
-            "media": "music",
-            "properties": ["title", "artist", "album", "duration", "thumbnail"],
-            "limits": {"start": 0, "end": 1000},
-        },
-    )
-    files = response.get("result", {}).get("files", [])
+    files = []
+    start = 0
+    page_size = 500
+    while True:
+        response = json_rpc(
+            "Files.GetDirectory",
+            {
+                "directory": station["path"],
+                "media": "music",
+                "properties": ["title", "artist", "album", "duration", "thumbnail"],
+                "limits": {"start": start, "end": start + page_size},
+            },
+        )
+        result = response.get("result", {})
+        page = result.get("files", [])
+        files.extend(page)
+        limits = result.get("limits", {})
+        end = limits.get("end", start + len(page))
+        total = limits.get("total", end)
+        if not page or end >= total:
+            break
+        start = end
     tracks = [entry for entry in files if entry.get("file") and entry.get("filetype") == "file"]
     random.shuffle(tracks)
     log("Expanded station '{}' to {} playable tracks".format(station["name"], len(tracks)))
@@ -595,6 +608,8 @@ def play(path):
                 },
                 "current": tracks[0]["file"],
                 "session_active": True,
+                "session_id": uuid.uuid4().hex,
+                "selected_at": time.time(),
             }
         ),
     )

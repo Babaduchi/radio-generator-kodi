@@ -15,3 +15,18 @@ def duration_near_end(started_at, duration, now, tolerance=10):
     if not started_at or duration <= 0:
         return False
     return now - started_at >= max(0, duration - tolerance)
+
+
+def is_fresh_manual_session(active, now, window=15):
+    """Reject stale persisted sessions and sessions not created by selection."""
+    try:
+        age = now - float(active.get("selected_at") or 0)
+    except (TypeError, ValueError):
+        return False
+    current = active.get("current") or ""
+    return bool(
+        active.get("session_active")
+        and active.get("session_id")
+        and current in (active.get("files") or [])
+        and 0 <= age <= window
+    )

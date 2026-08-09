@@ -71,6 +71,10 @@ available, with the smart-playlist track duration as a fallback.
 If Kodi's screensaver is active during an automatic track transition, Radio
 Generator restores it as soon as the next song begins.
 The continuation session is owned only by the manually selected radio channel.
+Because Kodi exposes a playing IPTV channel as a `pvr://` wrapper instead of
+the resolved song path, ownership is established with a short-lived selection
+token written immediately before the channel starts. Persisted or unrelated
+playback cannot create that token.
 Stopping it closes the session, so later music or video playback cannot restart
 the radio when that unrelated item finishes.
 Playback stays on the Radio channel list instead of switching to Kodi's

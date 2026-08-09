@@ -38,7 +38,10 @@ The channels will appear in **TV > Radio**, in the **Smart Playlists** group.
 
 When a station is selected, Radio Generator asks Kodi to evaluate the smart
 playlist, shuffles the resulting song files, and resolves the first concrete
-track for IPTV Simple playback. Station names, artwork, and
+track for IPTV Simple playback. It exhausts that evaluation and then runs the
+original smart playlist again. Dynamic random playlists that generate a single
+song are therefore re-evaluated after every track, with immediate-repeat
+avoidance. Station names, artwork, and
 groups are stored together; existing installations migrate their legacy state
 automatically.
 

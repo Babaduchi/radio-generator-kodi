@@ -30,3 +30,11 @@ def is_fresh_manual_session(active, now, window=15):
         and current in (active.get("files") or [])
         and 0 <= age <= window
     )
+
+
+def next_from_snapshot(files, current):
+    """Advance within one XSP evaluation; return empty when it must be rerun."""
+    if current not in files:
+        return ""
+    index = files.index(current) + 1
+    return files[index] if index < len(files) else ""

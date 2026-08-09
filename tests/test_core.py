@@ -15,6 +15,7 @@ from playback import (  # noqa: E402
     duration_near_end,
     is_fresh_manual_session,
     is_selected_radio_track,
+    next_from_snapshot,
 )
 
 
@@ -127,8 +128,7 @@ def test_iptv_simple_autoconfiguration_exists():
 def test_station_playback_resolves_real_tracks():
     source = (ADDON / "main.py").read_text(encoding="utf-8")
     assert '"Files.GetDirectory"' in source
-    assert "while True:" in source
-    assert 'limits.get("total", end)' in source
+    assert '"playlist": path' in source
     assert "setResolvedUrl(HANDLE, True, track_list_item(tracks[0]))" in source
     assert 'setMimeType("audio/x-xsp")' not in source
     assert 'radio="true" realtime="false"' in source
@@ -154,6 +154,9 @@ def test_radio_continuation_requires_manual_session_and_uses_duration_fallback()
     assert not is_fresh_manual_session(manual, 116)
     manual["session_active"] = False
     assert not is_fresh_manual_session(manual, 105)
+    assert next_from_snapshot(["one", "two"], "one") == "two"
+    assert next_from_snapshot(["one", "two"], "two") == ""
+    assert next_from_snapshot(["one"], "one") == ""
     manual["session_active"] = True
     manual["current"] = "unrelated.mp3"
     assert not is_fresh_manual_session(manual, 105)
@@ -174,6 +177,8 @@ def test_now_playing_service_updates_epg():
     assert '"session_id": uuid.uuid4().hex' in (ADDON / "main.py").read_text(encoding="utf-8")
     assert '"selected_at": time.time()' in (ADDON / "main.py").read_text(encoding="utf-8")
     assert "def sync_manual_session(self, active)" in source
+    assert "def evaluate_playlist(path)" in source
+    assert "for _attempt in range(5):" in source
     assert "MANUAL_LAUNCH_WINDOW = 15" in source
     started = source[source.index("def onPlayBackStarted(self):"):source.index("def onPlayBackEnded(self):")]
     assert "self.sync_manual_session(read_json(ACTIVE_STATION_PATH))" in started

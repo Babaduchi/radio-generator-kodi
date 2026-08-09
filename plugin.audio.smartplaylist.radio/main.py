@@ -532,28 +532,15 @@ def find_station(path):
 
 def expanded_tracks(station):
     """Ask Kodi to evaluate the XSP and return concrete playable library files."""
-    files = []
-    start = 0
-    page_size = 500
-    while True:
-        response = json_rpc(
-            "Files.GetDirectory",
-            {
-                "directory": station["path"],
-                "media": "music",
-                "properties": ["title", "artist", "album", "duration", "thumbnail"],
-                "limits": {"start": start, "end": start + page_size},
-            },
-        )
-        result = response.get("result", {})
-        page = result.get("files", [])
-        files.extend(page)
-        limits = result.get("limits", {})
-        end = limits.get("end", start + len(page))
-        total = limits.get("total", end)
-        if not page or end >= total:
-            break
-        start = end
+    response = json_rpc(
+        "Files.GetDirectory",
+        {
+            "directory": station["path"],
+            "media": "music",
+            "properties": ["title", "artist", "album", "duration", "thumbnail"],
+        },
+    )
+    files = response.get("result", {}).get("files", [])
     tracks = [entry for entry in files if entry.get("file") and entry.get("filetype") == "file"]
     random.shuffle(tracks)
     log("Expanded station '{}' to {} playable tracks".format(station["name"], len(tracks)))
@@ -602,6 +589,7 @@ def play(path):
             {
                 "channel": "smartplaylist-{}".format(station_id(path)),
                 "station": station_name(station),
+                "playlist": path,
                 "files": [track["file"] for track in tracks],
                 "durations": {
                     track["file"]: track.get("duration") or 0 for track in tracks

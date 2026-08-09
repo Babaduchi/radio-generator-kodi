@@ -2,6 +2,7 @@
 
 import json
 import os
+import random
 import time
 import xml.etree.ElementTree as ET
 
@@ -10,7 +11,12 @@ import xbmcaddon
 import xbmcgui
 import xbmcvfs
 
-from playback import duration_near_end, is_fresh_manual_session, is_selected_radio_track
+from playback import (
+    duration_near_end,
+    is_fresh_manual_session,
+    is_selected_radio_track,
+    next_from_snapshot,
+)
 
 
 ADDON = xbmcaddon.Addon()
@@ -99,6 +105,25 @@ def playback_near_end():
     return total > 0 and total - elapsed <= 10
 
 
+def evaluate_playlist(path):
+    """Run the original XSP again so dynamic/random playlists keep generating."""
+    response = json_rpc(
+        "Files.GetDirectory",
+        {
+            "directory": path,
+            "media": "music",
+            "properties": ["duration"],
+        },
+    )
+    entries = [
+        item
+        for item in response.get("result", {}).get("files", [])
+        if item.get("file") and item.get("filetype") == "file"
+    ]
+    random.shuffle(entries)
+    return entries
+
+
 class RadioPlayer(xbmc.Player):
     def __init__(self):
         super().__init__()
@@ -165,10 +190,29 @@ class RadioPlayer(xbmc.Player):
             return
         files = active.get("files") or []
         current = active.get("current") or self.last_file
-        if current not in files or not files:
-            return
-        index = files.index(current)
-        self.next_file = files[(index + 1) % len(files)]
+        self.next_file = next_from_snapshot(files, current)
+        if not self.next_file:
+            playlist = active.get("playlist") or ""
+            generated = []
+            # A random XSP may deliberately return one item. Rerun it a few
+            # times when it generates the song that just finished.
+            for _attempt in range(5):
+                generated = evaluate_playlist(playlist) if playlist else []
+                alternatives = [item for item in generated if item["file"] != current]
+                if alternatives:
+                    generated = alternatives + [
+                        item for item in generated if item["file"] == current
+                    ]
+                    break
+            if not generated:
+                log("Smart playlist returned no tracks during continuation")
+                self.deactivate_session()
+                return
+            active["files"] = [item["file"] for item in generated]
+            active["durations"] = {
+                item["file"]: item.get("duration") or 0 for item in generated
+            }
+            self.next_file = active["files"][0]
         active["current"] = self.next_file
         write_json(ACTIVE_STATION_PATH, active)
         log("Queued next radio track: {}".format(self.next_file))
